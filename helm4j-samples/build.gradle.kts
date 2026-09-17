@@ -55,7 +55,7 @@ tasks.named<JavaExec>("run") {
 val jlinkModulesDir = layout.buildDirectory.dir("jlink-modules")
 val jlinkImageDir = layout.buildDirectory.dir("jlink/hello-helm")
 
-val stageJlinkModules by tasks.registering(Sync::class) {
+val stageJlinkModules = tasks.register<Sync>("stageJlinkModules") {
     group = "distribution"
     description = "Stages modular jars (runtime classpath + own jar) for jlink."
     from(configurations.named("runtimeClasspath"))
@@ -63,7 +63,7 @@ val stageJlinkModules by tasks.registering(Sync::class) {
     into(jlinkModulesDir)
 }
 
-val jlink by tasks.registering(Exec::class) {
+val jlink = tasks.register<Exec>("jlink") {
     group = "distribution"
     description = "Builds a self-contained runtime image for the sample app via jlink."
     dependsOn(stageJlinkModules)
@@ -117,7 +117,7 @@ val jlink by tasks.registering(Exec::class) {
 // Invokes bin/java directly rather than bin/hello-helm because the jlink launcher
 // splices "$@" after `-m`, turning any args into program arguments instead of JVM
 // options — so passing `-Dprop=value` to the launcher does not set a system property.
-val runJlink by tasks.registering(Exec::class) {
+val runJlink = tasks.register<Exec>("runJlink") {
     group = "application"
     description = "Runs the jlink-produced image against the bundled chart."
     dependsOn(jlink)

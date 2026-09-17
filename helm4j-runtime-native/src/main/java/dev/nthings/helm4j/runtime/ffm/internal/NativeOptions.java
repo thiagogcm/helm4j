@@ -201,6 +201,7 @@ final class NativeOptions {
     var options = options();
     putIfNonNull(options, "namespace", request.namespace());
     options.put("revision", request.revision());
+    putIfNonNull(options, "description", request.description());
     putIfNonNull(options, "dryRun", dryRunModeValue(request.dryRun()));
     options.put("disableHooks", request.disableHooks());
     options.put("forceReplace", request.forceReplace());

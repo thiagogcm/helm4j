@@ -14,10 +14,10 @@ const WORKSPACE_ROOT = resolve(import.meta.dir, "..");
 
 const CLUSTER_NAME = "helm4j";
 const KIND_NODE_IMAGE =
-  "kindest/node:v1.35.1@sha256:05d7bcdefbda08b4e038f644c4df690cdac3fba8b06f8289f30e10026720a1ab";
-const METALLB_VERSION = "v0.15.3";
+  "kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5";
+const METALLB_VERSION = "v0.16.1";
 const METALLB_MANIFEST = `https://raw.githubusercontent.com/metallb/metallb/${METALLB_VERSION}/config/manifests/metallb-native.yaml`;
-const ENVOY_IMAGE = "envoyproxy/envoy:v1.38.0";
+const ENVOY_IMAGE = "envoyproxy/envoy:v1.39.1";
 const WSL_PROXY_CONTAINER = "wsl2proxy";
 const REQUIRED_BINS = ["kubectl", "kind", "helm"];
 const WSL_PROXY_PORTS = [80, 443, 4317];

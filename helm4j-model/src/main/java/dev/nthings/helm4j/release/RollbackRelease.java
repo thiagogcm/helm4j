@@ -12,6 +12,7 @@ public record RollbackRelease(
     @Nullable String releaseName,
     @Nullable String namespace,
     int revision,
+    @Nullable String description,
     @Nullable DryRunMode dryRun,
     @Nullable Duration timeout,
     @Nullable WaitMode waitMode,
@@ -25,6 +26,7 @@ public record RollbackRelease(
   public RollbackRelease {
     releaseName = ModelSupport.normalizeBlankToNull(releaseName);
     namespace = ModelSupport.normalizeBlankToNull(namespace);
+    description = ModelSupport.normalizeBlankToNull(description);
     applyStrategy = Objects.requireNonNullElse(applyStrategy, ApplyStrategy.SERVER_SIDE_APPLY);
   }
 
@@ -36,6 +38,7 @@ public record RollbackRelease(
     private @Nullable String releaseName;
     private @Nullable String namespace;
     private int revision;
+    private @Nullable String description;
     private @Nullable DryRunMode dryRun;
     private @Nullable Duration timeout;
     private @Nullable WaitMode waitMode;
@@ -60,6 +63,11 @@ public record RollbackRelease(
 
     public Builder revision(int value) {
       this.revision = value;
+      return this;
+    }
+
+    public Builder description(String value) {
+      this.description = value;
       return this;
     }
 
@@ -113,6 +121,7 @@ public record RollbackRelease(
           releaseName,
           namespace,
           revision,
+          description,
           dryRun,
           timeout,
           waitMode,

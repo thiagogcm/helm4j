@@ -1,8 +1,8 @@
 # helm4j dev workflow. Run `just` to list recipes.
 #
-# Requires: just >= 1.40, JDK 25, Go (see libhelm4j/go.mod), ripgrep (rg).
+# Requires: just >= 1.58, JDK 25, Go 1.27 (see libhelm4j/go.mod), ripgrep (rg).
 #   - jextract additionally needs LLVM_HOME and `jextract` on PATH.
-#   - dev recipes (dev-env, typecheck) need Bun.
+#   - dev recipes (dev-env, typecheck) need Bun >= 1.4.2.
 
 # ── Configuration (single source of truth) ────────────────────────────────────
 gradle := "./gradlew --no-daemon" # flip --no-daemon here to affect every gradle recipe
@@ -74,7 +74,7 @@ go-test:
 go-vet:
     {{ go }} vet ./...
 
-# Apply Go modernisers (go fix, Go 1.26+).
+# Apply Go modernisers (go fix, Go 1.27+).
 [group('go')]
 [working-directory('libhelm4j')]
 go-fix:

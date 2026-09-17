@@ -5,7 +5,7 @@ Helm4j is an experimental Java 25 API for Helm v4. It uses typed requests and re
 ## Current status
 
 - Release, chart, repository, registry, and version operations are implemented end to end.
-- Helm is pinned to `helm.sh/helm/v4 v4.2.2`.
+- Helm is pinned to `helm.sh/helm/v4 v4.3.0`.
 - The native runtime currently targets Linux and is built from source.
 - Artifacts are not published. The project version is `1.0-SNAPSHOT`.
 
@@ -19,8 +19,8 @@ See [feature parity](docs/feature-parity.md) for supported operations and known 
 Requirements:
 
 - JDK 25
-- Go 1.26.4 with cgo and a C toolchain
-- `just` 1.40 or newer
+- Go 1.27 with cgo and a C toolchain
+- `just` 1.58 or newer
 - `ripgrep`
 
 Build the native library and all Java modules:

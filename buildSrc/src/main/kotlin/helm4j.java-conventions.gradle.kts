@@ -17,6 +17,10 @@ repositories {
     mavenCentral()
 }
 
+jacoco {
+    toolVersion = libs.findVersion("jacoco").get().toString()
+}
+
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(25)
@@ -87,7 +91,7 @@ spotless {
         removeUnusedImports()
         forbidWildcardImports()
 
-        googleJavaFormat("1.35.0")
+        googleJavaFormat("1.36.1")
             .reflowLongStrings()
             .formatJavadoc(true)
             .reorderImports(false)

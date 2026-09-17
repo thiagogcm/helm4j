@@ -1,6 +1,6 @@
 # Feature parity
 
-This page tracks operation-level coverage of the Helm v4.2.2 SDK pinned in `libhelm4j/go.mod`. “Supported” means the Java client, SPI, FFM runtime, cgo export, and Go operation are all connected. It does not claim parity with every CLI formatting flag.
+This page tracks operation-level coverage of the Helm v4.3.0 SDK pinned in `libhelm4j/go.mod`. “Supported” means the Java client, SPI, FFM runtime, cgo export, and Go operation are all connected. It does not claim parity with every CLI formatting flag.
 
 ## Supported operations
 

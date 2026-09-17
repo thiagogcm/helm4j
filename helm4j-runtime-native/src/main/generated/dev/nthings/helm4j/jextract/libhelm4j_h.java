@@ -67,8 +67,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern void FreeString(char *str)
    * }
@@ -134,8 +132,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern char *HelmShow(char *mode, char *chartRef, char *options)
    * }
@@ -202,8 +198,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern char *HelmInstall(char *releaseName, char *chartRef, char *options)
    * }
@@ -266,8 +260,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern char *HelmSearch(char *mode, char *options)
    * }
@@ -329,8 +321,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern char *HelmRepo(char *mode, char *options)
    * }
@@ -396,8 +386,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern char *HelmTemplate(char *releaseName, char *chartRef, char *options)
    * }
@@ -460,8 +448,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern char *HelmLint(char *chartPath, char *options)
    * }
@@ -522,8 +508,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern char *HelmVersion(void)
    * }
@@ -589,8 +573,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern char *HelmUpgrade(char *releaseName, char *chartRef, char *options)
    * }
@@ -653,8 +635,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern char *HelmUninstall(char *releaseName, char *options)
    * }
@@ -716,8 +696,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern char *HelmStatus(char *releaseName, char *options)
    * }
@@ -779,8 +757,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern char *HelmRollback(char *releaseName, char *options)
    * }
@@ -842,8 +818,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern char *HelmHistory(char *releaseName, char *options)
    * }
@@ -909,8 +883,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern char *HelmGet(char *mode, char *releaseName, char *options)
    * }
@@ -973,8 +945,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern char *HelmList(char *options)
    * }
@@ -1036,8 +1006,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern char *HelmPull(char *chartRef, char *options)
    * }
@@ -1103,8 +1071,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern char *HelmPush(char *chartRef, char *remote, char *options)
    * }
@@ -1167,8 +1133,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern char *HelmPackage(char *chartPath, char *options)
    * }
@@ -1230,8 +1194,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern char *HelmDependency(char *chartPath, char *options)
    * }
@@ -1297,8 +1259,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern char *HelmRegistry(char *mode, char *hostname, char *options)
    * }
@@ -1361,8 +1321,6 @@ public class libhelm4j_h extends libhelm4j_h$shared {
   }
 
   /**
-   *
-   *
    * {@snippet lang=c :
    * extern char *HelmTest(char *releaseName, char *options)
    * }

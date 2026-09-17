@@ -23,6 +23,7 @@ import (
 type Options struct {
 	Namespace       string `json:"namespace,omitempty"`
 	Revision        int    `json:"revision,omitempty"`
+	Description     string `json:"description,omitempty"`
 	DryRun          string `json:"dryRun,omitempty"`
 	Timeout         string `json:"timeout,omitempty"`
 	Wait            string `json:"wait,omitempty"`
@@ -66,6 +67,7 @@ func Run(releaseName string, opts Options) (string, error) {
 
 	client := action.NewRollback(env.Config)
 	client.Version = opts.Revision
+	client.Description = opts.Description
 	client.DisableHooks = opts.DisableHooks
 	client.ForceReplace = opts.ForceReplace
 	client.ForceConflicts = opts.ForceConflicts
