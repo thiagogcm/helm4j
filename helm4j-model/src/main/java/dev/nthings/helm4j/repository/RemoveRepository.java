@@ -1,6 +1,5 @@
 package dev.nthings.helm4j.repository;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -12,7 +11,7 @@ import org.jspecify.annotations.Nullable;
 public record RemoveRepository(List<String> names) {
 
   public RemoveRepository {
-    names = normalizeNames(names);
+    names = ModelSupport.normalizeNames(names);
   }
 
   public static Builder builder() {
@@ -35,21 +34,7 @@ public record RemoveRepository(List<String> names) {
     }
 
     public RemoveRepository build() {
-      return new RemoveRepository(normalizeNames(names));
+      return new RemoveRepository(names);
     }
-  }
-
-  private static List<String> normalizeNames(@Nullable List<String> value) {
-    if (value == null || value.isEmpty()) {
-      return List.of();
-    }
-    var normalized = new ArrayList<String>();
-    for (var name : value) {
-      var trimmed = ModelSupport.normalizeBlankToNull(name);
-      if (trimmed != null) {
-        normalized.add(trimmed);
-      }
-    }
-    return List.copyOf(normalized);
   }
 }

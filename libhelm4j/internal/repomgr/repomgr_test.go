@@ -2,9 +2,14 @@ package repomgr
 
 import (
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -85,21 +90,87 @@ func TestAddMissingURLReturnsError(t *testing.T) {
 	}
 }
 
-func TestAddDuplicateNameWithoutForceUpdateReturnsError(t *testing.T) {
+func TestAddExistingName(t *testing.T) {
 	testHome := t.TempDir()
 	repoConfig := filepath.Join(testHome, "repositories.yaml")
 	repoCache := filepath.Join(testHome, "repository-cache")
 	configureTestEnv(t, testHome, repoConfig, repoCache)
+	first, second := serveIndex(t), serveIndex(t)
 
+	if _, err := Add(AddOptions{Name: "demo", URL: first}); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	if _, err := Add(AddOptions{Name: "demo", URL: first}); err != nil {
+		t.Errorf("add with the same settings: %v", err)
+	}
+	if _, err := Add(AddOptions{Name: "demo", URL: second}); !errors.Is(err, ErrRepositoryAlreadyExists) {
+		t.Errorf("add with other settings: expected ErrRepositoryAlreadyExists, got: %v", err)
+	}
+	if _, err := Add(AddOptions{Name: "demo", URL: second, ForceUpdate: true}); err != nil {
+		t.Errorf("add with forceUpdate: %v", err)
+	}
+
+	response, err := List(ListOptions{})
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if want := []RepoEntry{{Name: "demo", URL: second}}; !slices.Equal(response.Repositories, want) {
+		t.Errorf("repositories = %v, want %v", response.Repositories, want)
+	}
+}
+
+func TestAddNameWithSlashReturnsError(t *testing.T) {
+	_, err := Add(AddOptions{Name: "team/demo", URL: "https://example.com"})
+	if err == nil || !strings.Contains(err.Error(), "must not contain '/'") {
+		t.Fatalf("expected an error for the name, got: %v", err)
+	}
+}
+
+func TestConcurrentChangesKeepEveryRepository(t *testing.T) {
+	testHome := t.TempDir()
+	repoConfig := filepath.Join(testHome, "repositories.yaml")
+	repoCache := filepath.Join(testHome, "repository-cache")
+	configureTestEnv(t, testHome, repoConfig, repoCache)
 	writeRepoConfig(t, repoConfig, sampleRepoConfig())
+	url := serveIndex(t)
 
-	_, err := Add(AddOptions{Name: "stable", URL: "https://charts.helm.sh/stable"})
-	if err == nil {
-		t.Fatal("expected error for duplicate name")
+	const count = 20
+	var changes sync.WaitGroup
+	for i := range count {
+		changes.Go(func() {
+			if _, err := Add(AddOptions{Name: fmt.Sprintf("demo-%d", i), URL: url}); err != nil {
+				t.Errorf("add: %v", err)
+			}
+		})
+		changes.Go(func() {
+			response, err := List(ListOptions{})
+			if err != nil {
+				t.Errorf("list: %v", err)
+			}
+			if len(response.Repositories) == 0 {
+				t.Error("list returned no repositories during a change")
+			}
+		})
 	}
-	if !errors.Is(err, ErrRepositoryAlreadyExists) {
-		t.Fatalf("expected ErrRepositoryAlreadyExists, got: %v", err)
+	changes.Wait()
+
+	response, err := List(ListOptions{})
+	if err != nil {
+		t.Fatalf("list: %v", err)
 	}
+	if got, want := len(response.Repositories), count+2; got != want {
+		t.Errorf("found %d repositories, want %d", got, want)
+	}
+}
+
+// serveIndex starts an empty chart repository and returns its URL.
+func serveIndex(t *testing.T) string {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, "apiVersion: v1\nentries: {}\n")
+	}))
+	t.Cleanup(server.Close)
+	return server.URL
 }
 
 func TestAddDeprecatedRepositoryBlockedByDefault(t *testing.T) {
@@ -116,35 +187,23 @@ func TestAddDeprecatedRepositoryBlockedByDefault(t *testing.T) {
 // List tests
 // ---------------------------------------------------------------------------
 
-func TestListMissingConfigReturnsError(t *testing.T) {
+func TestListWithoutRepositoriesReturnsNone(t *testing.T) {
 	testHome := t.TempDir()
 	repoConfig := filepath.Join(testHome, "repositories.yaml")
 	repoCache := filepath.Join(testHome, "repository-cache")
 	configureTestEnv(t, testHome, repoConfig, repoCache)
 
-	_, err := List(ListOptions{})
-	if err == nil {
-		t.Fatal("expected error for missing config")
-	}
-	if !errors.Is(err, ErrNoRepositoriesConfigured) {
-		t.Fatalf("expected ErrNoRepositoriesConfigured, got: %v", err)
-	}
-}
-
-func TestListEmptyConfigReturnsError(t *testing.T) {
-	testHome := t.TempDir()
-	repoConfig := filepath.Join(testHome, "repositories.yaml")
-	repoCache := filepath.Join(testHome, "repository-cache")
-	configureTestEnv(t, testHome, repoConfig, repoCache)
-
-	writeRepoConfig(t, repoConfig, "repositories: []\n")
-
-	_, err := List(ListOptions{})
-	if err == nil {
-		t.Fatal("expected error for empty config")
-	}
-	if !errors.Is(err, ErrNoRepositoriesConfigured) {
-		t.Fatalf("expected ErrNoRepositoriesConfigured, got: %v", err)
+	for _, config := range []string{"", "repositories: []\n"} {
+		if config != "" {
+			writeRepoConfig(t, repoConfig, config)
+		}
+		response, err := List(ListOptions{})
+		if err != nil {
+			t.Fatalf("list with config %q: %v", config, err)
+		}
+		if len(response.Repositories) != 0 {
+			t.Errorf("repositories = %v, want none", response.Repositories)
+		}
 	}
 }
 

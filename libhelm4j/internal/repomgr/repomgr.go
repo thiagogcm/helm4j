@@ -125,6 +125,9 @@ func Add(opts AddOptions) (AddResponse, error) {
 	if opts.Name == "" {
 		return AddResponse{}, errors.New("repository name is required")
 	}
+	if strings.Contains(opts.Name, "/") {
+		return AddResponse{}, fmt.Errorf("repository name %q must not contain '/', which separates it from the chart name in a chart reference", opts.Name)
+	}
 	if opts.URL == "" {
 		return AddResponse{}, errors.New("repository URL is required")
 	}
@@ -143,15 +146,6 @@ func Add(opts AddOptions) (AddResponse, error) {
 		return AddResponse{}, fmt.Errorf("bootstrap helm: %w", err)
 	}
 
-	repoFile, err := loadOrCreateRepoFile(env.Settings.RepositoryConfig)
-	if err != nil {
-		return AddResponse{}, err
-	}
-
-	if repoFile.Has(opts.Name) && !opts.ForceUpdate {
-		return AddResponse{}, fmt.Errorf("%w: %s", ErrRepositoryAlreadyExists, opts.Name)
-	}
-
 	entry := &repo.Entry{
 		Name:                  opts.Name,
 		URL:                   opts.URL,
@@ -162,6 +156,14 @@ func Add(opts AddOptions) (AddResponse, error) {
 		CAFile:                opts.CaFile,
 		InsecureSkipTLSVerify: opts.InsecureSkipTLSVerify,
 		PassCredentialsAll:    opts.PassCredentialsAll,
+	}
+
+	repoFile, err := loadRepoFile(env.Settings.RepositoryConfig)
+	if err != nil {
+		return AddResponse{}, err
+	}
+	if err := checkConflict(repoFile, entry, opts.ForceUpdate); err != nil {
+		return AddResponse{}, err
 	}
 
 	chartRepo, err := repo.NewChartRepository(
@@ -177,15 +179,30 @@ func Add(opts AddOptions) (AddResponse, error) {
 		return AddResponse{}, fmt.Errorf("download index for %q: %w", opts.Name, err)
 	}
 
-	repoFile.Update(entry)
-
-	if err := repoFile.WriteFile(env.Settings.RepositoryConfig, 0o600); err != nil {
-		return AddResponse{}, fmt.Errorf("write repository config: %w", err)
+	if err := updateRepoFile(env.Settings.RepositoryConfig, func(repoFile *repo.File) error {
+		// Another caller may have added the name during the download.
+		if err := checkConflict(repoFile, entry, opts.ForceUpdate); err != nil {
+			return err
+		}
+		repoFile.Update(entry)
+		return nil
+	}); err != nil {
+		return AddResponse{}, err
 	}
 
 	log.Debug("helm repo add completed", slog.String("name", opts.Name))
 
 	return AddResponse{Name: opts.Name, URL: opts.URL}, nil
+}
+
+// checkConflict returns an error if the name of entry belongs to a repository
+// with other settings, unless overwrite is true.
+func checkConflict(repoFile *repo.File, entry *repo.Entry, overwrite bool) error {
+	existing := repoFile.Get(entry.Name)
+	if existing == nil || overwrite || *existing == *entry {
+		return nil
+	}
+	return fmt.Errorf("%w with other settings: %s", ErrRepositoryAlreadyExists, entry.Name)
 }
 
 // ---------------------------------------------------------------------------
@@ -206,6 +223,9 @@ func Update(opts UpdateOptions) (UpdateResponse, error) {
 	repoFile, err := loadRepoFile(env.Settings.RepositoryConfig)
 	if err != nil {
 		return UpdateResponse{}, err
+	}
+	if len(repoFile.Repositories) == 0 {
+		return UpdateResponse{}, ErrNoRepositoriesConfigured
 	}
 
 	entries, err := selectEntries(repoFile, opts.Names)
@@ -277,32 +297,27 @@ func Remove(opts RemoveOptions) (RemoveResponse, error) {
 		return RemoveResponse{}, fmt.Errorf("bootstrap helm: %w", err)
 	}
 
-	repoFile, err := loadRepoFile(env.Settings.RepositoryConfig)
-	if err != nil {
+	if err := updateRepoFile(env.Settings.RepositoryConfig, func(repoFile *repo.File) error {
+		if len(repoFile.Repositories) == 0 {
+			return ErrNoRepositoriesConfigured
+		}
+		for _, name := range opts.Names {
+			if !repoFile.Remove(name) {
+				return fmt.Errorf("%w: %s", ErrRepositoryNotFound, name)
+			}
+		}
+		return nil
+	}); err != nil {
 		return RemoveResponse{}, err
 	}
 
-	// Validate all names exist before removing any.
 	for _, name := range opts.Names {
-		if !repoFile.Has(name) {
-			return RemoveResponse{}, fmt.Errorf("%w: %s", ErrRepositoryNotFound, name)
-		}
-	}
-
-	removed := make([]string, 0, len(opts.Names))
-	for _, name := range opts.Names {
-		repoFile.Remove(name)
 		removeCachedFiles(env.Settings.RepositoryCache, name, log)
-		removed = append(removed, name)
 	}
 
-	if err := repoFile.WriteFile(env.Settings.RepositoryConfig, 0o600); err != nil {
-		return RemoveResponse{}, fmt.Errorf("write repository config: %w", err)
-	}
+	log.Debug("helm repo remove completed", slog.Int("count", len(opts.Names)))
 
-	log.Debug("helm repo remove completed", slog.Int("count", len(removed)))
-
-	return RemoveResponse{Removed: removed}, nil
+	return RemoveResponse{Removed: opts.Names}, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -329,36 +344,6 @@ func updateOneRepo(entry *repo.Entry, getters getter.Providers, cacheDir string)
 	}
 
 	return UpdateEntry{Name: entry.Name, Status: "ok"}
-}
-
-// loadRepoFile loads the repository configuration file. It returns
-// ErrNoRepositoriesConfigured when the file is missing or contains no
-// entries.
-func loadRepoFile(path string) (*repo.File, error) {
-	rf, err := repo.LoadFile(path)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, ErrNoRepositoriesConfigured
-		}
-		return nil, fmt.Errorf("load repository config %q: %w", path, err)
-	}
-	if len(rf.Repositories) == 0 {
-		return nil, ErrNoRepositoriesConfigured
-	}
-	return rf, nil
-}
-
-// loadOrCreateRepoFile loads the repository file when it exists; otherwise
-// it returns a fresh, empty File.
-func loadOrCreateRepoFile(path string) (*repo.File, error) {
-	rf, err := repo.LoadFile(path)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return repo.NewFile(), nil
-		}
-		return nil, fmt.Errorf("load repository config %q: %w", path, err)
-	}
-	return rf, nil
 }
 
 // selectEntries returns the subset of repository entries matching names.

@@ -1,7 +1,6 @@
 package dev.nthings.helm4j.repository;
 
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -13,7 +12,7 @@ import org.jspecify.annotations.Nullable;
 public record UpdateRepositories(List<String> names, @Nullable Duration timeout) {
 
   public UpdateRepositories {
-    names = normalizeNames(names);
+    names = ModelSupport.normalizeNames(names);
   }
 
   public static Builder builder() {
@@ -42,21 +41,7 @@ public record UpdateRepositories(List<String> names, @Nullable Duration timeout)
     }
 
     public UpdateRepositories build() {
-      return new UpdateRepositories(normalizeNames(names), timeout);
+      return new UpdateRepositories(names, timeout);
     }
-  }
-
-  private static List<String> normalizeNames(@Nullable List<String> value) {
-    if (value == null || value.isEmpty()) {
-      return List.of();
-    }
-    var normalized = new ArrayList<String>();
-    for (var name : value) {
-      var trimmed = ModelSupport.normalizeBlankToNull(name);
-      if (trimmed != null) {
-        normalized.add(trimmed);
-      }
-    }
-    return List.copyOf(normalized);
   }
 }
