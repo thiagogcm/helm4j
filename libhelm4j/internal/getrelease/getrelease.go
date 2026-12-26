@@ -11,7 +11,6 @@ import (
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/release"
-	v1release "helm.sh/helm/v4/pkg/release/v1"
 
 	"github.com/thiagogcm/libhelm4j/internal/bridge"
 	"github.com/thiagogcm/libhelm4j/internal/helmenv"
@@ -129,28 +128,34 @@ func getAll(env *helmenv.Env, releaseName string, opts Options) (string, error) 
 		return "", fmt.Errorf("map release: %w", err)
 	}
 
+	values, err := fetchValues(env, releaseName, info.Revision, opts.AllValues)
+	if err != nil {
+		return "", fmt.Errorf("helm get all: %w", err)
+	}
+
 	resp := Response{
 		Mode:     "all",
 		Release:  &info,
+		Values:   values,
 		Manifest: acc.Manifest(),
 		Notes:    acc.Notes(),
 		Hooks:    mapHooks(acc.Hooks()),
 	}
 
-	// Values (config) are only available on the v1 release type.
-	if v1, ok := rel.(*v1release.Release); ok {
-		resp.Values = v1.Config
-	}
-
 	return bridge.MarshalJSON(resp)
 }
 
-func getValues(env *helmenv.Env, releaseName string, opts Options) (string, error) {
+// fetchValues returns the values that the user supplied for a revision, merged
+// into the chart's defaults if all is true.
+func fetchValues(env *helmenv.Env, releaseName string, revision int, all bool) (map[string]any, error) {
 	client := action.NewGetValues(env.Config)
-	client.Version = opts.Revision
-	client.AllValues = opts.AllValues
+	client.Version = revision
+	client.AllValues = all
+	return client.Run(releaseName)
+}
 
-	vals, err := client.Run(releaseName)
+func getValues(env *helmenv.Env, releaseName string, opts Options) (string, error) {
+	vals, err := fetchValues(env, releaseName, opts.Revision, opts.AllValues)
 	if err != nil {
 		return "", fmt.Errorf("helm get values: %w", err)
 	}

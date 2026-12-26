@@ -44,6 +44,8 @@ type ClusterOpts struct {
 // Options configures environment initialization behavior.
 type Options struct {
 	ClusterOpts
+	// AllNamespaces gives access to the releases of every namespace.
+	AllNamespaces bool
 }
 
 // New provisions a fresh Helm CLI environment and action configuration.
@@ -89,8 +91,13 @@ func NewWithOptions(opts Options) (*Env, error) {
 		settings.SetNamespace(opts.Namespace)
 	}
 
+	releaseNamespace := settings.Namespace()
+	if opts.AllNamespaces {
+		releaseNamespace = ""
+	}
+
 	cfg := action.NewConfiguration(action.ConfigurationSetLogger(helmlog.Handler()))
-	if err := cfg.Init(settings.RESTClientGetter(), settings.Namespace(), os.Getenv("HELM_DRIVER")); err != nil {
+	if err := cfg.Init(settings.RESTClientGetter(), releaseNamespace, os.Getenv("HELM_DRIVER")); err != nil {
 		return nil, fmt.Errorf("init action configuration: %w", err)
 	}
 
