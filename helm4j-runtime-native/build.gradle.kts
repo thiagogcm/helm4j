@@ -36,6 +36,13 @@ tasks.test {
     // Enable-Native-Access manifest attribute for the named module.
     jvmArgs("--enable-native-access=ALL-UNNAMED")
     workingDir = rootProject.projectDir
+
+    // Keep the tests away from the developer's Helm configuration and cluster.
+    val helmHome = temporaryDir.resolve("helm")
+    environment("HELM_CONFIG_HOME", helmHome.resolve("config"))
+    environment("HELM_CACHE_HOME", helmHome.resolve("cache"))
+    environment("HELM_DATA_HOME", helmHome.resolve("data"))
+    environment("KUBECONFIG", helmHome.resolve("no-kubeconfig"))
 }
 
 tasks.jar {
