@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/thiagogcm/libhelm4j/internal/helmtest"
 )
 
 func TestRunHubMapsResults(t *testing.T) {
@@ -21,15 +23,15 @@ func TestRunHubMapsResults(t *testing.T) {
 	}))
 	defer server.Close()
 
-	results, err := Run(ModeHub, Options{Keyword: "nginx ingress", Endpoint: server.URL})
+	response, err := Hub(t.Context(), helmtest.Env(), Options{Keyword: "nginx ingress", Endpoint: server.URL})
 	if err != nil {
 		t.Fatalf("expected hub search to succeed, got: %v", err)
 	}
-	if len(results) != 1 {
-		t.Fatalf("expected one result, got: %d", len(results))
+	if len(response.Results) != 1 {
+		t.Fatalf("expected one result, got: %d", len(response.Results))
 	}
 
-	got := results[0]
+	got := response.Results[0]
 	if got.Name != "nginx" {
 		t.Fatalf("expected name nginx, got: %s", got.Name)
 	}
@@ -50,7 +52,7 @@ func TestRunHubFailOnNoResult(t *testing.T) {
 	}))
 	defer server.Close()
 
-	_, err := Run(ModeHub, Options{Keyword: "missing", Endpoint: server.URL, FailOnNoResult: true})
+	_, err := Hub(t.Context(), helmtest.Env(), Options{Keyword: "missing", Endpoint: server.URL, FailOnNoResult: true})
 	if err == nil {
 		t.Fatal("expected fail-on-no-result to return an error")
 	}

@@ -151,25 +151,46 @@ Credentials, TLS, and repository lookup settings belong to `ChartSource`. Helm s
 | `registries()` | `logout`  | `RegistryLogout` | `RegistryResult` |
 | `system()`     | `version` | none             | `VersionInfo`    |
 
-## Results and failures
+## Results
 
-Methods return typed records and throw on failure:
+Methods return typed records. `ListResult<T>` is immutable and implements `Iterable<T>`; it also provides `size()`, `isEmpty()`, `stream()`, and `first()`.
 
-- `HelmConfigurationException` for invalid client or request configuration;
-- `HelmCommandException` when Helm rejects or cannot complete an operation;
-- `HelmRuntimeException` for provider, native library, FFM, or protocol failures.
+## Failures
 
-All three extend `HelmException`. `HelmCommandException.failure()` carries a `HelmFailure` with message, stage, and operation fields.
+An operation that fails throws `HelmException`. Its `reason()` tells what a program can react to:
 
-Use `HelmResult.capture` when an explicit result is preferable:
+| Reason                  | Meaning                                                                      |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| `RELEASE_NOT_FOUND`     | There is no release, or no revision, with the requested name or number       |
+| `RELEASE_EXISTS`        | An `install` named a release that exists                                     |
+| `OPERATION_IN_PROGRESS` | Another client is changing the same release                                  |
+| `TIMEOUT`               | The resources of a release did not become ready in time                      |
+| `CANCELLED`             | The calling thread was [interrupted](#interrupts-and-threads)                |
+| `CLUSTER_UNREACHABLE`   | The Kubernetes API server cannot be reached                                  |
+| `ACCESS_DENIED`         | The credentials for the cluster are missing or invalid, or lack a permission |
+| `RUNTIME_UNAVAILABLE`   | The native library is missing or does not fit the platform                   |
+| `OTHER`                 | Any other failure, which the message of Helm describes                       |
+
+When a failed `install` or `upgrade` has already created a revision, `release()` returns it:
 
 ```java
-var result = HelmResult.capture(() -> helm.releases().status(request));
-if (result.isOk()) {
-  use(result.value());
-} else {
-  report(result.error());
+try {
+  helm.releases().upgrade(request);
+} catch (HelmException failure) {
+  switch (failure.reason()) {
+    case OPERATION_IN_PROGRESS -> retryLater(request);
+    case TIMEOUT -> report(failure.release().orElseThrow());
+    default -> throw failure;
+  }
 }
 ```
 
-`ListResult<T>` is immutable and implements `Iterable<T>`; it also provides `size()`, `isEmpty()`, `stream()`, and `first()`.
+Invalid arguments throw `NullPointerException` or `IllegalArgumentException` instead.
+
+## Interrupts and threads
+
+Operations block the calling thread until Helm is done. They suit virtual threads, because the native call runs in a platform thread of its own.
+
+To cancel an operation, interrupt the thread that called it, for example with `Future.cancel(true)` or `ExecutorService.shutdownNow()`. Helm then stops waiting for the resources of the release and marks the release as failed. With `rollbackOnFailure(true)`, it still rolls back or uninstalls first. The operation throws `HelmException` with the reason `CANCELLED`, and the thread stays interrupted.
+
+An interrupt has no effect on a request that Helm has already sent, such as a download or a change to a resource. The operation returns after that request.

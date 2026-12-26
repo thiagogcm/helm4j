@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/thiagogcm/libhelm4j/internal/helmtest"
 )
 
 func TestRunMissingRepositoryConfigReturnsError(t *testing.T) {
@@ -16,7 +18,7 @@ func TestRunMissingRepositoryConfigReturnsError(t *testing.T) {
 
 	configureTestEnv(t, testHome, repoConfig, repoCache)
 
-	_, err := Run(ModeRepo, Options{Keyword: "demo"})
+	_, err := Repositories(t.Context(), helmtest.Env(), Options{Keyword: "demo"})
 	if err == nil {
 		t.Fatal("expected missing repository config to return an error")
 	}
@@ -36,7 +38,7 @@ func TestRunEmptyRepositoryConfigReturnsError(t *testing.T) {
 
 	configureTestEnv(t, testHome, repoConfig, repoCache)
 
-	_, err := Run(ModeRepo, Options{Keyword: "demo"})
+	_, err := Repositories(t.Context(), helmtest.Env(), Options{Keyword: "demo"})
 	if err == nil {
 		t.Fatal("expected empty repository config to return an error")
 	}
@@ -74,12 +76,12 @@ func TestRunSelectsVersions(t *testing.T) {
 			writeFile(t, repoConfig, "repositories: [{name: demo, url: https://charts.example.com}]\n")
 			writeFile(t, filepath.Join(repoCache, "demo-index.yaml"), index)
 
-			results, err := Run(ModeRepo, tc.opts)
+			response, err := Repositories(t.Context(), helmtest.Env(), tc.opts)
 			if err != nil {
 				t.Fatalf("search: %v", err)
 			}
 			var got []string
-			for _, result := range results {
+			for _, result := range response.Results {
 				got = append(got, result.Version)
 			}
 			if !slices.Equal(got, tc.want) {

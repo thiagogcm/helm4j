@@ -1,6 +1,6 @@
 # Architecture
 
-Helm4j separates its public Java API from runtime implementations. Applications depend on the client; the client discovers an engine through `ServiceLoader`; the bundled engine crosses the FFM boundary into Helm's Go SDK.
+Helm4j separates its public Java API from runtime implementations. Applications depend on the client; the client discovers an engine through `ServiceLoader`; the bundled engine calls Helm's Go SDK.
 
 ```mermaid
 architecture-beta
@@ -28,10 +28,10 @@ architecture-beta
 | ----------------------- | -------------------------------- | ---------------------------------------------------------------------------- |
 | `helm4j-model`          | `dev.nthings.helm4j.model`       | Requests, results, client settings, and exceptions                           |
 | `helm4j-spi`            | `dev.nthings.helm4j.spi`         | `HelmEngine`, provider discovery contract, and five domain gateways          |
-| `helm4j-client`         | `dev.nthings.helm4j`             | `HelmClient`, options, result capture, and namespace clients                 |
-| `helm4j-runtime-native` | `dev.nthings.helm4j.runtime.ffm` | FFM bindings, JSON mapping, native library lookup, and the `native` provider |
+| `helm4j-client`         | `dev.nthings.helm4j`             | `HelmClient`, options, and namespace clients                                 |
+| `helm4j-runtime-native` | `dev.nthings.helm4j.runtime.ffm` | Native calls, JSON mapping, native library lookup, and the `native` provider |
 | `helm4j-samples`        | `dev.nthings.helm4j.samples`     | Runnable offline, network, and cluster examples                              |
-| `libhelm4j`             | Native shared library            | cgo exports and operation packages built against Helm v4                     |
+| `libhelm4j`             | Native shared library            | Three C functions and the operation packages built against Helm v4           |
 
 The model has no client, native, or JSON dependency. Both the client and runtime depend on the SPI, so another engine can replace the native provider without changing application code.
 
@@ -43,14 +43,41 @@ The client owns its engine and is `AutoCloseable`. Namespace clients are created
 
 ## Native call path
 
-For each operation, the native runtime:
+`libhelm4j` exports three C functions. An operation is a name and a JSON document, so a new operation or option does not change the C interface.
 
-1. maps a model request to a JSON option object, which the Go side rejects if it holds an unknown member;
-2. calls a generated jextract binding with UTF-8 data;
-3. lets `libhelm4j` execute the matching Helm SDK action;
-4. decodes the JSON envelope into public model records.
+| Function                                | Purpose                                                               |
+| --------------------------------------- | --------------------------------------------------------------------- |
+| `helm4j_call(number, operation, request)` | Runs an operation, such as `release.install`, and returns its response |
+| `helm4j_cancel(number)`                 | Ends the waits of the running call with this number                   |
+| `helm4j_free(response)`                 | Releases a response                                                   |
 
-Go errors and recovered panics return structured error envelopes. Java maps command failures to `HelmCommandException` and bridge failures to `HelmRuntimeException`.
+```mermaid
+sequenceDiagram
+    participant Caller as Calling thread
+    participant Worker as Platform thread
+    participant Go as libhelm4j
+    Caller->>Worker: operation, JSON request
+    Worker->>Go: helm4j_call(number, ...)
+    opt Caller is interrupted
+        Caller->>Go: helm4j_cancel(number)
+        Go->>Go: End the wait and record the failure
+    end
+    Go-->>Worker: JSON response
+    Worker-->>Caller: Result or HelmException
+```
+
+The two documents have these members:
+
+| Document | Member    | Content                                                                                     |
+| -------- | --------- | ------------------------------------------------------------------------------------------- |
+| Request  | `client`  | The [settings of the client](#client-settings)                                              |
+| Request  | `debug`   | Whether Java wants log lines below a warning                                                |
+| Request  | `options` | The options of the operation. Go rejects a member that it does not know                     |
+| Response | `result`  | The result of the operation                                                                 |
+| Response | `failure` | The reason, the message, and the release that the failure left behind, instead of a result  |
+| Response | `log`     | The log lines of Helm for this call, which Java passes to its logger                        |
+
+The table of operations is in `libhelm4j/main.go`. Package `rpc` decodes the request, runs the operation, turns a panic into a failure, and gives each error its [reason](public-api.md#failures).
 
 The model module is not opened to Jackson. Only runtime-private payload records are reflectively deserialized.
 
@@ -71,7 +98,7 @@ The current build and smoke test target Linux. The repository does not yet packa
 
 | Section      | Content                                                 | Changes when                                   |
 | ------------ | ------------------------------------------------------- | ---------------------------------------------- |
-| `foreign`    | One entry for each distinct signature in the C bindings | An export adds a new parameter or result shape |
+| `foreign`    | The signatures of the three C functions                 | The C interface changes                        |
 | `reflection` | The constructors of the private JSON payload records    | A payload record is added, renamed, or removed |
 
 Update the file in the same change. A missing entry works on the JVM and fails only inside a native image.

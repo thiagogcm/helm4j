@@ -3,23 +3,20 @@
 package uninstall
 
 import (
-	"errors"
+	"context"
 	"fmt"
-	"log/slog"
-	"strings"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/kube"
 
-	"github.com/thiagogcm/libhelm4j/internal/bridge"
 	"github.com/thiagogcm/libhelm4j/internal/helmenv"
-	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 	"github.com/thiagogcm/libhelm4j/internal/releaseutil"
 )
 
 // Options captures the Helm flags relevant to `helm uninstall`.
 type Options struct {
-	helmenv.ClusterOpts
+	Name      string `json:"name"`
+	Namespace string `json:"namespace,omitempty"`
 
 	DryRun              bool   `json:"dryRun,omitempty"`
 	DisableHooks        bool   `json:"disableHooks,omitempty"`
@@ -31,43 +28,28 @@ type Options struct {
 	DeletionPropagation string `json:"deletionPropagation,omitempty"`
 }
 
-// Response is the top-level JSON payload returned across the FFM boundary.
+// Response describes the release that is gone.
 type Response struct {
 	// Release is nil when there was no release to uninstall.
 	Release *releaseutil.ReleaseInfo `json:"release,omitempty"`
 	Info    string                   `json:"info"`
 }
 
-// Run executes a helm uninstall operation for the given release name.
-func Run(releaseName string, opts Options) (string, error) {
-	log := helmlog.Logger().With(
-		slog.String("operation", "uninstall"),
-		slog.String("releaseName", releaseName),
-	)
-
-	if strings.TrimSpace(releaseName) == "" {
-		return "", errors.New("release name is required")
-	}
-	timeout, err := bridge.ParseTimeout(opts.Timeout)
+// Run uninstalls a release.
+func Run(ctx context.Context, env *helmenv.Env, opts Options) (Response, error) {
+	timeout, err := helmenv.ParseTimeout(opts.Timeout)
 	if err != nil {
-		return "", err
+		return Response{}, err
 	}
 	// Helm falls back to background deletion for a value that it does not know.
 	switch opts.DeletionPropagation {
 	case "", "background", "foreground", "orphan":
 	default:
-		return "", fmt.Errorf("invalid deletion propagation %q: must be one of \"background\", \"foreground\", \"orphan\"", opts.DeletionPropagation)
+		return Response{}, fmt.Errorf("invalid deletion propagation %q: must be one of \"background\", \"foreground\", \"orphan\"", opts.DeletionPropagation)
 	}
 
-	if err := bridge.ValidateWaitStrategy(opts.Wait); err != nil {
-		return "", err
-	}
-
-	log.Debug("running helm uninstall")
-
-	env, err := helmenv.NewForCluster(opts.ClusterOpts)
-	if err != nil {
-		return "", fmt.Errorf("bootstrap helm: %w", err)
+	if err := env.Connect(ctx, opts.Namespace); err != nil {
+		return Response{}, err
 	}
 
 	client := action.NewUninstall(env.Config)
@@ -83,32 +65,14 @@ func Run(releaseName string, opts Options) (string, error) {
 	}
 	client.Timeout = timeout
 
-	res, err := client.Run(releaseName)
+	result, err := client.Run(opts.Name)
 	if err != nil {
-		return "", fmt.Errorf("helm uninstall: %w", err)
+		return Response{}, err
 	}
-
-	// Helm v4's action.Uninstall returns (nil, nil) when IgnoreNotFound is set
-	// and the release does not exist. Treat that as a no-op success so the
-	// caller sees a Response without a release rather than a panic.
-	if res == nil {
-		return bridge.MarshalJSON(Response{})
+	// Helm returns no result if there is no release and IgnoreNotFound is set.
+	if result == nil {
+		return Response{}, nil
 	}
-
-	resp := Response{Info: res.Info}
-	if res.Release != nil {
-		info, mapErr := releaseutil.MapRelease(res.Release)
-		if mapErr != nil {
-			return "", fmt.Errorf("map release: %w", mapErr)
-		}
-		resp.Release = &info
-	}
-
-	result, err := bridge.MarshalJSON(resp)
-	if err != nil {
-		return "", err
-	}
-
-	log.Debug("helm uninstall completed successfully")
-	return result, nil
+	info, err := releaseutil.MapResult(result.Release, nil)
+	return Response{Release: info, Info: result.Info}, err
 }

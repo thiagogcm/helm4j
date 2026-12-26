@@ -1,7 +1,6 @@
 package getrelease
 
 import (
-	"encoding/json/v2"
 	"maps"
 	"testing"
 
@@ -22,13 +21,9 @@ func TestRunReturnsRequestedValues(t *testing.T) {
 			false: {"color": "blue"},
 			true:  {"color": "blue", "size": "small"},
 		} {
-			result, err := Run(mode, "demo", Options{AllValues: all})
+			response, err := Run(t.Context(), helmtest.Env(), Options{Mode: mode, Name: "demo", AllValues: all})
 			if err != nil {
 				t.Fatalf("get %s: %v", mode, err)
-			}
-			var response Response
-			if err := json.Unmarshal([]byte(result), &response); err != nil {
-				t.Fatalf("decode response: %v", err)
 			}
 			if !maps.Equal(response.Values, want) {
 				t.Errorf("get %s with allValues=%t = %v, want %v", mode, all, response.Values, want)

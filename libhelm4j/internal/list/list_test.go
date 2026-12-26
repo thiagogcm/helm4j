@@ -1,7 +1,7 @@
 package list
 
 import (
-	"encoding/json/v2"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,21 +25,22 @@ func TestRunSelectsReleases(t *testing.T) {
 	helmtest.Store(t, helmtest.OtherContext, helmtest.Release("remote", 1, common.StatusUninstalled))
 
 	tests := map[string]struct {
-		opts Options
-		want []string
+		client helmenv.ClientOpts
+		opts   Options
+		want   []string
 	}{
-		"current namespace":           {Options{}, []string{"deployed", "failed", "upgrading"}},
-		"named namespace":             {Options{ClusterOpts: helmenv.ClusterOpts{Namespace: "team-b"}}, []string{"other"}},
-		"named context":               {Options{ClusterOpts: inCluster(helmenv.Cluster{Context: helmtest.OtherContext})}, []string{"remote"}},
-		"all namespaces":              {Options{AllNamespaces: true}, []string{"deployed", "failed", "other", "remote", "upgrading"}},
-		"one state":                   {Options{States: []string{"failed"}}, []string{"failed"}},
-		"several states":              {Options{States: []string{"failed", "deployed"}}, []string{"deployed", "failed"}},
-		"every pending state":         {Options{States: []string{"pending"}}, []string{"upgrading"}},
-		"state across all namespaces": {Options{AllNamespaces: true, States: []string{"deployed"}}, []string{"deployed", "other"}},
+		"current namespace":           {helmenv.ClientOpts{}, Options{}, []string{"deployed", "failed", "upgrading"}},
+		"named namespace":             {helmenv.ClientOpts{}, Options{Namespace: "team-b"}, []string{"other"}},
+		"named context":               {helmenv.ClientOpts{Cluster: &helmenv.Cluster{Context: helmtest.OtherContext}}, Options{}, []string{"remote"}},
+		"all namespaces":              {helmenv.ClientOpts{}, Options{AllNamespaces: true}, []string{"deployed", "failed", "other", "remote", "upgrading"}},
+		"one state":                   {helmenv.ClientOpts{}, Options{States: []string{"failed"}}, []string{"failed"}},
+		"several states":              {helmenv.ClientOpts{}, Options{States: []string{"failed", "deployed"}}, []string{"deployed", "failed"}},
+		"every pending state":         {helmenv.ClientOpts{}, Options{States: []string{"pending"}}, []string{"upgrading"}},
+		"state across all namespaces": {helmenv.ClientOpts{}, Options{AllNamespaces: true, States: []string{"deployed"}}, []string{"deployed", "other"}},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			assertReleases(t, tc.opts, tc.want...)
+			assertReleases(t, tc.client, tc.opts, tc.want...)
 		})
 	}
 }
@@ -85,9 +86,8 @@ func TestRunConnectsWithTheSettingsOfTheClient(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			opts := inCluster(tc.cluster)
-			opts.Storage = &helmenv.Storage{Driver: "secret"}
-			assertReleases(t, Options{ClusterOpts: opts}, tc.want)
+			client := helmenv.ClientOpts{Cluster: &tc.cluster, Storage: &helmenv.Storage{Driver: "secret"}}
+			assertReleases(t, client, Options{}, tc.want)
 		})
 	}
 }
@@ -98,22 +98,14 @@ func TestRunAcceptsSeveralKubeconfigFiles(t *testing.T) {
 	files := []string{filepath.Join(t.TempDir(), "missing"), os.Getenv("KUBECONFIG")}
 	t.Setenv("KUBECONFIG", strings.Join(files, string(filepath.ListSeparator)))
 
-	assertReleases(t, Options{}, "current")
+	assertReleases(t, helmenv.ClientOpts{}, Options{}, "current")
 }
 
-func inCluster(cluster helmenv.Cluster) helmenv.ClusterOpts {
-	return helmenv.ClusterOpts{ClientOpts: helmenv.ClientOpts{Cluster: &cluster}}
-}
-
-func assertReleases(t *testing.T, opts Options, want ...string) {
+func assertReleases(t *testing.T, client helmenv.ClientOpts, opts Options, want ...string) {
 	t.Helper()
-	result, err := Run(opts)
+	response, err := Run(t.Context(), helmenv.New(client, slog.DiscardHandler), opts)
 	if err != nil {
 		t.Fatalf("list: %v", err)
-	}
-	var response Response
-	if err := json.Unmarshal([]byte(result), &response); err != nil {
-		t.Fatalf("decode response: %v", err)
 	}
 	var got []string
 	for _, rel := range response.Releases {
@@ -125,7 +117,7 @@ func assertReleases(t *testing.T, opts Options, want ...string) {
 }
 
 func TestRunRejectsUnknownState(t *testing.T) {
-	_, err := Run(Options{States: []string{"deployed", "running"}})
+	_, err := Run(t.Context(), helmtest.Env(), Options{States: []string{"deployed", "running"}})
 	if err == nil || !strings.Contains(err.Error(), `"running"`) {
 		t.Fatalf("expected an error naming the unknown state, got %v", err)
 	}

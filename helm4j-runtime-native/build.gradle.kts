@@ -12,27 +12,6 @@ dependencies {
     testImplementation(project(":helm4j-client"))
 }
 
-sourceSets {
-    named("main") {
-        java {
-            srcDir("src/main/generated")
-        }
-    }
-}
-
-// jextract bindings and the FFM bridge/provider/loader require the native library to execute,
-// so they cannot be unit-tested without libhelm4j.so. The NativeRuntimeSmokeTest exercises them
-// for real when the library is present.
-helm4jConventions {
-    coverageExclusions =
-        listOf(
-            "dev/nthings/helm4j/jextract/**",
-            "dev/nthings/helm4j/runtime/ffm/internal/FfmHelmBridge*",
-            "dev/nthings/helm4j/runtime/ffm/FfmHelmEngineProvider*",
-            "dev/nthings/helm4j/runtime/ffm/internal/NativeLibrary*",
-        )
-}
-
 testing {
     suites {
         // Needs a cluster and the Helm CLI, so `check` leaves it out. Run it with `just cluster-test`.

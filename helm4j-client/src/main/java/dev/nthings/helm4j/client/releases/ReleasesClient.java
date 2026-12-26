@@ -31,7 +31,7 @@ import dev.nthings.helm4j.spi.ReleaseGateway;
  *
  * <p>Each operation has two entry points: one taking a {@link Consumer} that configures a fluent
  * request builder, and an overload taking a pre-built request for reuse. Mutations throw {@code
- * HelmCommandException} on Helm failure; inspect {@link Release#status()} for pending states.
+ * HelmException} on Helm failure; inspect {@link Release#status()} for pending states.
  */
 public final class ReleasesClient extends NamespaceClient<ReleaseGateway> {
 

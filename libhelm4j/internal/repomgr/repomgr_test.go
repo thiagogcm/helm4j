@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/thiagogcm/libhelm4j/internal/helmtest"
 )
 
 // ---------------------------------------------------------------------------
@@ -66,20 +68,20 @@ func TestAddExistingName(t *testing.T) {
 	configureTestEnv(t, testHome, repoConfig, repoCache)
 	first, second := serveIndex(t), serveIndex(t)
 
-	if _, err := Add(AddOptions{Name: "demo", URL: first}); err != nil {
+	if _, err := Add(t.Context(), helmtest.Env(), AddOptions{Name: "demo", URL: first}); err != nil {
 		t.Fatalf("add: %v", err)
 	}
-	if _, err := Add(AddOptions{Name: "demo", URL: first}); err != nil {
+	if _, err := Add(t.Context(), helmtest.Env(), AddOptions{Name: "demo", URL: first}); err != nil {
 		t.Errorf("add with the same settings: %v", err)
 	}
-	if _, err := Add(AddOptions{Name: "demo", URL: second}); !errors.Is(err, ErrRepositoryAlreadyExists) {
+	if _, err := Add(t.Context(), helmtest.Env(), AddOptions{Name: "demo", URL: second}); !errors.Is(err, ErrRepositoryAlreadyExists) {
 		t.Errorf("add with other settings: expected ErrRepositoryAlreadyExists, got: %v", err)
 	}
-	if _, err := Add(AddOptions{Name: "demo", URL: second, ForceUpdate: true}); err != nil {
+	if _, err := Add(t.Context(), helmtest.Env(), AddOptions{Name: "demo", URL: second, ForceUpdate: true}); err != nil {
 		t.Errorf("add with forceUpdate: %v", err)
 	}
 
-	response, err := List(ListOptions{})
+	response, err := List(t.Context(), helmtest.Env(), ListOptions{})
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -89,7 +91,7 @@ func TestAddExistingName(t *testing.T) {
 }
 
 func TestAddNameWithSlashReturnsError(t *testing.T) {
-	_, err := Add(AddOptions{Name: "team/demo", URL: "https://example.com"})
+	_, err := Add(t.Context(), helmtest.Env(), AddOptions{Name: "team/demo", URL: "https://example.com"})
 	if err == nil || !strings.Contains(err.Error(), "must not contain '/'") {
 		t.Fatalf("expected an error for the name, got: %v", err)
 	}
@@ -107,12 +109,12 @@ func TestConcurrentChangesKeepEveryRepository(t *testing.T) {
 	var changes sync.WaitGroup
 	for i := range count {
 		changes.Go(func() {
-			if _, err := Add(AddOptions{Name: fmt.Sprintf("demo-%d", i), URL: url}); err != nil {
+			if _, err := Add(t.Context(), helmtest.Env(), AddOptions{Name: fmt.Sprintf("demo-%d", i), URL: url}); err != nil {
 				t.Errorf("add: %v", err)
 			}
 		})
 		changes.Go(func() {
-			response, err := List(ListOptions{})
+			response, err := List(t.Context(), helmtest.Env(), ListOptions{})
 			if err != nil {
 				t.Errorf("list: %v", err)
 			}
@@ -123,7 +125,7 @@ func TestConcurrentChangesKeepEveryRepository(t *testing.T) {
 	}
 	changes.Wait()
 
-	response, err := List(ListOptions{})
+	response, err := List(t.Context(), helmtest.Env(), ListOptions{})
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -143,7 +145,7 @@ func serveIndex(t *testing.T) string {
 }
 
 func TestAddDeprecatedRepositoryBlockedByDefault(t *testing.T) {
-	_, err := Add(AddOptions{Name: "stable", URL: "https://kubernetes-charts.storage.googleapis.com"})
+	_, err := Add(t.Context(), helmtest.Env(), AddOptions{Name: "stable", URL: "https://kubernetes-charts.storage.googleapis.com"})
 	if err == nil {
 		t.Fatal("expected error for deprecated repository URL")
 	}
@@ -166,7 +168,7 @@ func TestListWithoutRepositoriesReturnsNone(t *testing.T) {
 		if config != "" {
 			writeRepoConfig(t, repoConfig, config)
 		}
-		response, err := List(ListOptions{})
+		response, err := List(t.Context(), helmtest.Env(), ListOptions{})
 		if err != nil {
 			t.Fatalf("list with config %q: %v", config, err)
 		}
@@ -184,7 +186,7 @@ func TestListRejectsInvalidConfig(t *testing.T) {
 
 	writeRepoConfig(t, repoConfig, "repositories: [")
 
-	_, err := List(ListOptions{})
+	_, err := List(t.Context(), helmtest.Env(), ListOptions{})
 	if err == nil {
 		t.Fatal("expected error for invalid YAML")
 	}
@@ -205,7 +207,7 @@ func TestRemoveNonExistentRepoReturnsError(t *testing.T) {
 
 	writeRepoConfig(t, repoConfig, sampleRepoConfig())
 
-	_, err := Remove(RemoveOptions{Names: []string{"nonexistent"}})
+	_, err := Remove(t.Context(), helmtest.Env(), RemoveOptions{Names: []string{"nonexistent"}})
 	if err == nil {
 		t.Fatal("expected error for non-existent repo")
 	}
@@ -228,7 +230,7 @@ func TestRemoveExistingRepoSucceeds(t *testing.T) {
 	os.WriteFile(indexFile, []byte("fake"), 0o600)
 	os.WriteFile(chartsFile, []byte("fake"), 0o600)
 
-	resp, err := Remove(RemoveOptions{Names: []string{"stable"}})
+	resp, err := Remove(t.Context(), helmtest.Env(), RemoveOptions{Names: []string{"stable"}})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -237,7 +239,7 @@ func TestRemoveExistingRepoSucceeds(t *testing.T) {
 	}
 
 	// Verify the config was rewritten without "stable".
-	listResp, err := List(ListOptions{})
+	listResp, err := List(t.Context(), helmtest.Env(), ListOptions{})
 	if err != nil {
 		t.Fatalf("list after remove failed: %v", err)
 	}
@@ -263,7 +265,7 @@ func TestRemoveMissingConfigReturnsError(t *testing.T) {
 	repoCache := filepath.Join(testHome, "repository-cache")
 	configureTestEnv(t, testHome, repoConfig, repoCache)
 
-	_, err := Remove(RemoveOptions{Names: []string{"stable"}})
+	_, err := Remove(t.Context(), helmtest.Env(), RemoveOptions{Names: []string{"stable"}})
 	if err == nil {
 		t.Fatal("expected error for missing config")
 	}
@@ -282,7 +284,7 @@ func TestUpdateMissingConfigReturnsError(t *testing.T) {
 	repoCache := filepath.Join(testHome, "repository-cache")
 	configureTestEnv(t, testHome, repoConfig, repoCache)
 
-	_, err := Update(UpdateOptions{})
+	_, err := Update(t.Context(), helmtest.Env(), UpdateOptions{})
 	if err == nil {
 		t.Fatal("expected error for missing config")
 	}
@@ -299,7 +301,7 @@ func TestUpdateUnknownNameReturnsError(t *testing.T) {
 
 	writeRepoConfig(t, repoConfig, sampleRepoConfig())
 
-	_, err := Update(UpdateOptions{Names: []string{"nonexistent"}})
+	_, err := Update(t.Context(), helmtest.Env(), UpdateOptions{Names: []string{"nonexistent"}})
 	if err == nil {
 		t.Fatal("expected error for unknown repo name")
 	}

@@ -1,4 +1,4 @@
-/** Default FFM-backed Helm4j runtime provider; delegates to libhelm4j via jextract. */
+/** Runs Helm inside the Java process, through the native library {@code libhelm4j}. */
 module dev.nthings.helm4j.runtime.ffm {
   requires dev.nthings.helm4j.spi;
   requires tools.jackson.core;

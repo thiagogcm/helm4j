@@ -2,11 +2,6 @@
   "reflection": [
     {
       "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeChartGateway" },
-      "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeChartGateway$DependencyPayload",
-      "allDeclaredConstructors": true
-    },
-    {
-      "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeChartGateway" },
       "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeChartGateway$LintMessagePayload",
       "allDeclaredConstructors": true
     },
@@ -17,17 +12,12 @@
     },
     {
       "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeChartGateway" },
+      "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeChartGateway$OutputPayload",
+      "allDeclaredConstructors": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeChartGateway" },
       "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeChartGateway$PackagePayload",
-      "allDeclaredConstructors": true
-    },
-    {
-      "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeChartGateway" },
-      "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeChartGateway$PullPayload",
-      "allDeclaredConstructors": true
-    },
-    {
-      "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeChartGateway" },
-      "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeChartGateway$PushPayload",
       "allDeclaredConstructors": true
     },
     {
@@ -53,11 +43,6 @@
     {
       "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeChartGateway" },
       "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeChartGateway$TemplatePayload",
-      "allDeclaredConstructors": true
-    },
-    {
-      "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeRegistryGateway" },
-      "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeRegistryGateway$RegistryPayload",
       "allDeclaredConstructors": true
     },
     {
@@ -107,16 +92,6 @@
     },
     {
       "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeReleaseGateway" },
-      "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeReleaseGateway$ReleasePayload",
-      "allDeclaredConstructors": true
-    },
-    {
-      "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeReleaseGateway" },
-      "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeReleaseGateway$RollbackPayload",
-      "allDeclaredConstructors": true
-    },
-    {
-      "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeReleaseGateway" },
       "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeReleaseGateway$TestHookPayload",
       "allDeclaredConstructors": true
     },
@@ -132,32 +107,27 @@
     },
     {
       "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeRepositoryGateway" },
-      "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeRepositoryGateway$RepoAddPayload",
+      "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeRepositoryGateway$ListPayload",
       "allDeclaredConstructors": true
     },
     {
       "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeRepositoryGateway" },
-      "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeRepositoryGateway$RepoListEntryPayload",
+      "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeRepositoryGateway$RemovePayload",
       "allDeclaredConstructors": true
     },
     {
       "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeRepositoryGateway" },
-      "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeRepositoryGateway$RepoListPayload",
+      "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeRepositoryGateway$RepositoryPayload",
       "allDeclaredConstructors": true
     },
     {
       "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeRepositoryGateway" },
-      "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeRepositoryGateway$RepoRemovePayload",
+      "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeRepositoryGateway$UpdateEntryPayload",
       "allDeclaredConstructors": true
     },
     {
       "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeRepositoryGateway" },
-      "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeRepositoryGateway$RepoUpdateEntryPayload",
-      "allDeclaredConstructors": true
-    },
-    {
-      "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeRepositoryGateway" },
-      "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeRepositoryGateway$RepoUpdatePayload",
+      "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeRepositoryGateway$UpdatePayload",
       "allDeclaredConstructors": true
     },
     {
@@ -166,12 +136,12 @@
       "allDeclaredConstructors": true
     },
     {
-      "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport" },
+      "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.HelmCalls" },
       "type": "dev.nthings.helm4j.runtime.ffm.internal.HookPayload",
       "allDeclaredConstructors": true
     },
     {
-      "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport" },
+      "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.HelmCalls" },
       "type": "dev.nthings.helm4j.runtime.ffm.internal.NativeReleasePayload",
       "allDeclaredConstructors": true
     }
@@ -179,27 +149,17 @@
   "foreign": {
     "downcalls": [
       {
-        "condition": { "typeReached": "dev.nthings.helm4j.jextract.libhelm4j_h" },
+        "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeLibrary" },
         "returnType": "void*",
-        "parameterTypes": []
+        "parameterTypes": ["jlong", "void*", "void*"]
       },
       {
-        "condition": { "typeReached": "dev.nthings.helm4j.jextract.libhelm4j_h" },
-        "returnType": "void*",
-        "parameterTypes": ["void*"]
+        "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeLibrary" },
+        "returnType": "void",
+        "parameterTypes": ["jlong"]
       },
       {
-        "condition": { "typeReached": "dev.nthings.helm4j.jextract.libhelm4j_h" },
-        "returnType": "void*",
-        "parameterTypes": ["void*", "void*"]
-      },
-      {
-        "condition": { "typeReached": "dev.nthings.helm4j.jextract.libhelm4j_h" },
-        "returnType": "void*",
-        "parameterTypes": ["void*", "void*", "void*"]
-      },
-      {
-        "condition": { "typeReached": "dev.nthings.helm4j.jextract.libhelm4j_h" },
+        "condition": { "typeReached": "dev.nthings.helm4j.runtime.ffm.internal.NativeLibrary" },
         "returnType": "void",
         "parameterTypes": ["void*"]
       }

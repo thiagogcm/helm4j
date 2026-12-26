@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 
 import dev.nthings.helm4j.auth.Credentials;
 import dev.nthings.helm4j.auth.TlsOptions;
@@ -16,6 +17,7 @@ import dev.nthings.helm4j.chart.PullRequest;
 import dev.nthings.helm4j.chart.PushRequest;
 import dev.nthings.helm4j.chart.SearchCharts;
 import dev.nthings.helm4j.chart.SearchHub;
+import dev.nthings.helm4j.chart.ShowMode;
 import dev.nthings.helm4j.chart.ShowRequest;
 import dev.nthings.helm4j.chart.TemplateRequest;
 import dev.nthings.helm4j.config.ApiServer;
@@ -27,8 +29,10 @@ import dev.nthings.helm4j.config.KubernetesStorage;
 import dev.nthings.helm4j.config.ReleaseStorage;
 import dev.nthings.helm4j.config.SqlStorage;
 import dev.nthings.helm4j.registry.RegistryLogin;
+import dev.nthings.helm4j.registry.RegistryLogout;
 import dev.nthings.helm4j.release.ApplyStrategy;
 import dev.nthings.helm4j.release.DryRunMode;
+import dev.nthings.helm4j.release.GetMode;
 import dev.nthings.helm4j.release.GetRelease;
 import dev.nthings.helm4j.release.InstallRelease;
 import dev.nthings.helm4j.release.ListReleases;
@@ -46,7 +50,7 @@ import dev.nthings.helm4j.spi.HelmEngineConfig;
 
 import org.jspecify.annotations.Nullable;
 
-/** Canonical native option-map builders for Helm bridge operations. */
+/** Converts requests to the options of the native operations. */
 final class NativeOptions {
 
   private NativeOptions() {}
@@ -151,12 +155,9 @@ final class NativeOptions {
     return options;
   }
 
-  // ShowRequest carries no ChartRef — the show gateway holds it alongside the
-  // mode — so the
-  // chart is passed in separately here rather than read from the request like the
-  // others.
-  static Map<String, Object> show(ChartRef chart, ShowRequest request) {
+  static Map<String, Object> show(ShowMode mode, ChartRef chart, ShowRequest request) {
     var options = options();
+    options.put("mode", mode.wireValue());
     putChartRef(options, chart);
     putChartSource(options, request.source());
     putIfNonNull(options, "jsonpath", request.valuesJsonPath());
@@ -165,6 +166,7 @@ final class NativeOptions {
 
   static Map<String, Object> install(InstallRelease request) {
     var options = options();
+    putIfNonNull(options, "name", request.releaseName());
     putChartRef(options, request.chart());
     putChartSource(options, request.source());
 
@@ -200,7 +202,7 @@ final class NativeOptions {
   }
 
   static Map<String, Object> upgrade(UpgradeRelease request) {
-    var options = options();
+    var options = forRelease(request.releaseName());
     putChartRef(options, request.chart());
     putChartSource(options, request.source());
 
@@ -239,7 +241,7 @@ final class NativeOptions {
   }
 
   static Map<String, Object> uninstall(UninstallRelease request) {
-    var options = options();
+    var options = forRelease(request.releaseName());
     putIfNonNull(options, "namespace", request.namespace());
     options.put("dryRun", request.dryRun());
     options.put("disableHooks", request.disableHooks());
@@ -253,14 +255,14 @@ final class NativeOptions {
   }
 
   static Map<String, Object> status(StatusRelease request) {
-    var options = options();
+    var options = forRelease(request.releaseName());
     putIfNonNull(options, "namespace", request.namespace());
     options.put("revision", request.revision());
     return options;
   }
 
   static Map<String, Object> rollback(RollbackRelease request) {
-    var options = options();
+    var options = forRelease(request.releaseName());
     putIfNonNull(options, "namespace", request.namespace());
     options.put("revision", request.revision());
     putIfNonNull(options, "description", request.description());
@@ -277,14 +279,15 @@ final class NativeOptions {
   }
 
   static Map<String, Object> history(ReleaseHistory request) {
-    var options = options();
+    var options = forRelease(request.releaseName());
     putIfNonNull(options, "namespace", request.namespace());
     options.put("max", request.max());
     return options;
   }
 
-  static Map<String, Object> get(GetRelease request) {
-    var options = options();
+  static Map<String, Object> get(GetMode mode, GetRelease request) {
+    var options = forRelease(request.releaseName());
+    options.put("mode", mode.wireValue());
     putIfNonNull(options, "namespace", request.namespace());
     options.put("revision", request.revision());
     options.put("allValues", request.allValues());
@@ -293,6 +296,7 @@ final class NativeOptions {
 
   static Map<String, Object> template(TemplateRequest request) {
     var options = options();
+    putIfNonNull(options, "name", request.releaseName());
     putChartRef(options, request.chart());
     putChartSource(options, request.source());
 
@@ -323,6 +327,7 @@ final class NativeOptions {
 
   static Map<String, Object> lint(LintRequest request) {
     var options = options();
+    putPath(options, "path", request.chartPath());
     options.put("strict", request.strict());
     options.put("quiet", request.quiet());
     options.put("withSubcharts", request.withSubcharts());
@@ -346,6 +351,8 @@ final class NativeOptions {
 
   static Map<String, Object> push(PushRequest request) {
     var options = options();
+    putIfNonNull(options, "chart", request.chartReference());
+    putIfNonNull(options, "remote", request.remote());
     var tls = request.tls();
     options.put("plainHttp", tls.plainHttp());
     options.put("insecureSkipTlsVerify", tls.insecureSkipTlsVerification());
@@ -355,6 +362,7 @@ final class NativeOptions {
 
   static Map<String, Object> packageChart(PackageChartRequest request) {
     var options = options();
+    putPath(options, "path", request.chartPath());
     putIfNonNull(options, "version", request.version());
     putIfNonNull(options, "appVersion", request.appVersion());
     putPath(options, "destination", request.destination());
@@ -372,6 +380,7 @@ final class NativeOptions {
 
   static Map<String, Object> dependency(DependencyRequest request) {
     var options = options();
+    putPath(options, "path", request.chartPath());
     var tls = request.tls();
     options.put("skipRefresh", request.skipRefresh());
     options.put("verify", request.verify());
@@ -399,7 +408,7 @@ final class NativeOptions {
   }
 
   static Map<String, Object> test(TestRelease request) {
-    var options = options();
+    var options = forRelease(request.releaseName());
     putIfNonNull(options, "namespace", request.namespace());
     putIfNonNull(options, "timeout", durationString(request.timeout()));
     if (!request.filter().isEmpty()) {
@@ -410,6 +419,7 @@ final class NativeOptions {
 
   static Map<String, Object> registryLogin(RegistryLogin request) {
     var options = options();
+    putIfNonNull(options, "hostname", request.hostname());
     var tls = request.tls();
     putCredentials(options, request.credentials());
     putCertFiles(options, tls);
@@ -418,7 +428,20 @@ final class NativeOptions {
     return options;
   }
 
+  static Map<String, Object> registryLogout(RegistryLogout request) {
+    var options = options();
+    putIfNonNull(options, "hostname", request.hostname());
+    return options;
+  }
+
+  private static Map<String, Object> forRelease(@Nullable String name) {
+    var options = options();
+    options.put("name", Objects.requireNonNull(name, "releaseName"));
+    return options;
+  }
+
   private static void putChartRef(Map<String, Object> options, ChartRef chart) {
+    options.put("chart", chart.asReference());
     putIfNonNull(options, "version", chart.version());
   }
 

@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -95,6 +96,12 @@ func requireToken(token string, next http.Handler) http.Handler {
 	})
 }
 
+// Env returns an environment that takes its settings from the variables of the
+// process.
+func Env() *helmenv.Env {
+	return helmenv.New(helmenv.ClientOpts{}, slog.DiscardHandler)
+}
+
 // Release returns a revision of a release for [Store].
 func Release(name string, revision int, status common.Status) *release.Release {
 	return &release.Release{
@@ -108,8 +115,8 @@ func Release(name string, revision int, status common.Status) *release.Release {
 // Store saves releases in namespace of the current cluster.
 func Store(t *testing.T, namespace string, releases ...*release.Release) {
 	t.Helper()
-	env, err := helmenv.NewForCluster(helmenv.ClusterOpts{Namespace: namespace})
-	if err != nil {
+	env := Env()
+	if err := env.Connect(t.Context(), namespace); err != nil {
 		t.Fatalf("connect to test cluster: %v", err)
 	}
 	for _, rel := range releases {

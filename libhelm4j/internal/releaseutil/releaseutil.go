@@ -1,5 +1,4 @@
-// Package releaseutil provides shared release mapping utilities used by
-// operations that return release information across the FFM boundary.
+// Package releaseutil converts the releases of Helm to the form that Java reads.
 package releaseutil
 
 import (
@@ -46,7 +45,7 @@ func History(cfg *action.Configuration, name string) ([]ReleaseInfo, error) {
 	return infos, nil
 }
 
-// ReleaseInfo is the structured release payload returned on success.
+// ReleaseInfo describes a release.
 type ReleaseInfo struct {
 	Name          string            `json:"name"`
 	Namespace     string            `json:"namespace"`
@@ -64,7 +63,7 @@ type ReleaseInfo struct {
 }
 
 // MapRelease converts a Helm SDK [release.Releaser] into the serialisable
-// [ReleaseInfo] returned across the FFM boundary. It uses the [release.Accessor]
+// [ReleaseInfo] for Java. It uses the [release.Accessor]
 // interface for forward-compatible field access, falling back to a type
 // assertion for fields only available on the concrete v1 release type
 // (Description, FirstDeployed).
@@ -113,6 +112,17 @@ func MapRelease(rel release.Releaser) (ReleaseInfo, error) {
 	}
 
 	return info, nil
+}
+
+// MapResult returns the release of an operation that ended with err. Helm returns
+// a release along with some errors, which shows the state that a failure left
+// behind. The result is nil without one.
+func MapResult(rel release.Releaser, err error) (*ReleaseInfo, error) {
+	if v1, ok := rel.(*v1release.Release); !ok || v1 == nil {
+		return nil, err
+	}
+	info, mapErr := MapRelease(rel)
+	return &info, cmp.Or(err, mapErr)
 }
 
 // V1Hooks yields each hook in hooks unwrapped to its concrete *v1release.Hook

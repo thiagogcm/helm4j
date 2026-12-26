@@ -50,3 +50,4 @@ node_modules/
 
 libhelm4j/libhelm4j
 libhelm4j/libhelm4j.so
+libhelm4j/libhelm4j.h

@@ -1,24 +1,29 @@
 package helmenv
 
 import (
+	"cmp"
+	"context"
 	"fmt"
 	"io"
-	"log/slog"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart"
 	"helm.sh/helm/v4/pkg/chart/loader"
 	"helm.sh/helm/v4/pkg/downloader"
 	"helm.sh/helm/v4/pkg/getter"
-
-	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 )
 
 // LoadCompleteChart resolves and loads chartRef like [LocateAndLoadChart], and
 // makes sure that the chart holds every dependency that it declares. When
 // some are missing, it downloads them if update is true and fails otherwise.
-func LoadCompleteChart(env *Env, chartRef string, opts ChartPathOpts, update bool, locator ChartLocator) (chart.Charter, error) {
-	chartPath, ch, err := LocateAndLoadChart(chartRef, env.Settings, locator)
+// It fails if ctx ended meanwhile, because Helm's downloads do not notice that.
+func (e *Env) LoadCompleteChart(ctx context.Context, chartRef string, opts ChartPathOpts, update bool, locator ChartLocator) (chart.Charter, error) {
+	ch, err := e.loadCompleteChart(chartRef, opts, update, locator)
+	return ch, cmp.Or(err, ctx.Err())
+}
+
+func (e *Env) loadCompleteChart(chartRef string, opts ChartPathOpts, update bool, locator ChartLocator) (chart.Charter, error) {
+	chartPath, ch, err := LocateAndLoadChart(chartRef, e.Settings, locator)
 	if err != nil {
 		return nil, err
 	}
@@ -35,7 +40,7 @@ func LoadCompleteChart(env *Env, chartRef string, opts ChartPathOpts, update boo
 		return nil, fmt.Errorf("missing chart dependencies: %w; run 'helm dependency build' or set dependencyUpdate", missing)
 	}
 
-	if err := env.UpdateDependencies(chartPath, opts.Keyring); err != nil {
+	if err := e.UpdateDependencies(chartPath, opts.Keyring); err != nil {
 		return nil, err
 	}
 	ch, err = loader.Load(chartPath)
@@ -48,7 +53,6 @@ func LoadCompleteChart(env *Env, chartRef string, opts ChartPathOpts, update boo
 // UpdateDependencies downloads the declared dependencies of the chart
 // directory at chartPath into its charts/ directory.
 func (e *Env) UpdateDependencies(chartPath, keyring string) error {
-	helmlog.Logger().Debug("updating chart dependencies", slog.String("chartPath", chartPath))
 	manager := &downloader.Manager{
 		Out:              io.Discard,
 		ChartPath:        chartPath,

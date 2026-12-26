@@ -1,11 +1,10 @@
-// Package helmenv provisions and manages Helm CLI environments used by
-// every native operation. It wraps [helm.sh/helm/v4/pkg/cli] and
-// [helm.sh/helm/v4/pkg/action] into a single Env value that can be
-// passed to operation-specific runners.
+// Package helmenv connects Helm to the files, registries, and clusters that the
+// settings of a client select.
 package helmenv
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"log/slog"
 
@@ -16,8 +15,6 @@ import (
 	"helm.sh/helm/v4/pkg/kube"
 	"helm.sh/helm/v4/pkg/storage"
 	"k8s.io/cli-runtime/pkg/genericclioptions"
-
-	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 )
 
 // Kubernetes records which manager owns each field that Helm applies, and
@@ -28,19 +25,21 @@ func init() {
 	kube.ManagedFieldsManager = "helm"
 }
 
-// Env bundles the Helm CLI settings and action configuration needed by
-// every Helm operation. Create one via [New], or via [NewForCluster] for an
-// operation that depends on a cluster.
+// Env holds what one operation needs from Helm. An operation on releases
+// connects it to a cluster with [Env.Connect] first.
 type Env struct {
 	Settings *cli.EnvSettings
 	Config   *action.Configuration
-	// Namespace is the one to work in. Only [NewForCluster] sets it.
+	Log      *slog.Logger
+	// Namespace is the one to work in. It is empty until the environment
+	// connects or resolves it.
 	Namespace string
+
+	client ClientOpts
 }
 
-// ClientOpts holds the settings of the client that requests an operation.
-// Every operation embeds it in its options. Empty fields keep the choice of
-// the environment variables.
+// ClientOpts holds the settings of the client that requests an operation. Empty
+// fields keep the choice of the environment variables.
 type ClientOpts struct {
 	// Cluster replaces HELM_NAMESPACE and every HELM_KUBE* variable.
 	Cluster *Cluster `json:"cluster,omitempty"`
@@ -56,19 +55,10 @@ type Files struct {
 	ContentCache     string `json:"contentCache,omitempty"`
 }
 
-// ClusterOpts selects where an operation on releases works.
-type ClusterOpts struct {
-	ClientOpts
-	// Namespace is empty for the one of the cluster settings.
-	Namespace string `json:"namespace,omitempty"`
-}
-
-// New provisions a Helm environment for an operation that needs no cluster.
-func New(client ClientOpts) *Env {
-	debugEnabled := helmlog.SetLevelFromEnv()
-
+// New returns an environment with the settings of client. log receives the log
+// lines of Helm.
+func New(client ClientOpts, log slog.Handler) *Env {
 	settings := cli.New()
-	settings.Debug = debugEnabled
 	// Helm takes this field for the path of one file, but KUBECONFIG may list
 	// several. Without it, the Kubernetes client reads the variable itself.
 	settings.KubeConfig = ""
@@ -79,74 +69,71 @@ func New(client ClientOpts) *Env {
 
 	return &Env{
 		Settings: settings,
-		Config:   action.NewConfiguration(action.ConfigurationSetLogger(helmlog.Handler())),
+		Config:   action.NewConfiguration(action.ConfigurationSetLogger(log)),
+		Log:      slog.New(log),
+		client:   client,
 	}
 }
 
-// NewForCluster provisions an environment for the releases of one namespace in
-// the selected cluster.
-func NewForCluster(opts ClusterOpts) (*Env, error) {
-	return newForCluster(opts, false)
+// Connect opens the releases of namespace in the cluster of the client. An empty
+// namespace selects the one of the cluster settings. When ctx ends, so do the
+// waits for the cluster.
+func (e *Env) Connect(ctx context.Context, namespace string) error {
+	return e.connect(ctx, namespace, false)
 }
 
-// NewForAllNamespaces provisions an environment for every release in the
-// selected cluster.
-func NewForAllNamespaces(opts ClusterOpts) (*Env, error) {
-	return newForCluster(opts, true)
+// ConnectAllNamespaces is like [Env.Connect] for the releases of every namespace.
+func (e *Env) ConnectAllNamespaces(ctx context.Context) error {
+	return e.connect(ctx, "", true)
 }
 
-func newForCluster(opts ClusterOpts, allNamespaces bool) (*Env, error) {
-	env := New(opts.ClientOpts)
-	getter, err := env.selectCluster(opts)
+func (e *Env) connect(ctx context.Context, namespace string, allNamespaces bool) error {
+	getter, err := e.selectCluster(namespace)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	releaseNamespace := env.Namespace
+	releaseNamespace := e.Namespace
 	if allNamespaces {
 		releaseNamespace = ""
 	}
-	if err := env.openReleases(getter, opts.Storage, releaseNamespace); err != nil {
-		return nil, err
+	if err := e.openReleases(getter, releaseNamespace); err != nil {
+		return err
 	}
-	helmlog.Logger().Debug("initialized helm environment", slog.String("namespace", env.Namespace))
-	return env, nil
+	// The wait options of Helm's actions would replace this deprecated field, but
+	// they have no effect on the legacy wait strategy.
+	e.Config.KubeClient.(*kube.Client).WaitContext = ctx
+	return nil
 }
 
-// NewForChart provisions an environment for the selected cluster, with a
-// registry client that can fetch chartRef using the settings in chart.
-func NewForChart(opts ClusterOpts, chartRef string, chart ChartPathOpts) (*Env, error) {
-	env, err := NewForCluster(opts)
-	if err != nil {
-		return nil, err
+// ConnectForChart is like [Env.Connect], and also connects the registry client for
+// chartRef.
+func (e *Env) ConnectForChart(ctx context.Context, namespace, chartRef string, chart ChartPathOpts) error {
+	if err := e.Connect(ctx, namespace); err != nil {
+		return err
 	}
-	if err := env.ConnectChartRegistry(chartRef, chart); err != nil {
-		return nil, err
-	}
-	return env, nil
+	return e.ConnectChartRegistry(chartRef, chart)
 }
 
-// ClientNamespace returns the namespace of the cluster settings in client.
-func ClientNamespace(client ClientOpts) (string, error) {
-	env := New(client)
-	if _, err := env.selectCluster(ClusterOpts{ClientOpts: client}); err != nil {
-		return "", err
-	}
-	return env.Namespace, nil
+// ResolveNamespace sets the namespace to the one of the cluster settings, without
+// a connection to the cluster.
+func (e *Env) ResolveNamespace() error {
+	_, err := e.selectCluster("")
+	return err
 }
 
 // selectCluster sets the namespace of e and returns the clients for the
 // selected cluster.
-func (e *Env) selectCluster(opts ClusterOpts) (genericclioptions.RESTClientGetter, error) {
-	if opts.Namespace != "" {
-		e.Settings.SetNamespace(opts.Namespace)
+func (e *Env) selectCluster(namespace string) (genericclioptions.RESTClientGetter, error) {
+	if namespace != "" {
+		e.Settings.SetNamespace(namespace)
 	}
 	getter := e.Settings.RESTClientGetter()
-	if opts.Cluster == nil {
+	if e.client.Cluster == nil {
 		e.Namespace = e.Settings.Namespace()
 		return getter, nil
 	}
 
-	config, err := opts.Cluster.clientConfig(opts.Namespace)
+	config, err := e.client.Cluster.clientConfig(namespace)
 	if err != nil {
 		return nil, err
 	}
@@ -160,8 +147,8 @@ func (e *Env) selectCluster(opts ClusterOpts) (genericclioptions.RESTClientGette
 
 // openReleases connects the configuration of e to the storage of the releases
 // in namespace, or in every namespace if it is empty.
-func (e *Env) openReleases(getter genericclioptions.RESTClientGetter, selected *Storage, namespace string) error {
-	selected = cmp.Or(selected, storageFromEnv())
+func (e *Env) openReleases(getter genericclioptions.RESTClientGetter, namespace string) error {
+	selected := cmp.Or(e.client.Storage, storageFromEnv())
 	helmDriver := selected.Driver
 	if helmDriver == sqlDriver {
 		helmDriver = "" // Helm would open a connection that nothing closes.
@@ -186,12 +173,6 @@ func LocateAndLoadChart(chartRef string, settings *cli.EnvSettings, locator Char
 	if err != nil {
 		return "", nil, fmt.Errorf("locate chart: %w", err)
 	}
-
-	helmlog.Logger().Debug(
-		"resolved chart reference",
-		slog.String("chartRef", chartRef),
-		slog.String("chartPath", chartPath),
-	)
 
 	ch, err := loader.Load(chartPath)
 	if err != nil {

@@ -9,8 +9,8 @@ import dev.nthings.helm4j.client.registries.RegistriesClient;
 import dev.nthings.helm4j.client.releases.ReleasesClient;
 import dev.nthings.helm4j.client.repository.RepositoriesClient;
 import dev.nthings.helm4j.client.system.SystemClient;
-import dev.nthings.helm4j.errors.HelmConfigurationException;
-import dev.nthings.helm4j.errors.HelmRuntimeException;
+import dev.nthings.helm4j.errors.HelmException;
+import dev.nthings.helm4j.errors.HelmException.Reason;
 import dev.nthings.helm4j.spi.HelmEngine;
 import dev.nthings.helm4j.spi.HelmEngineProvider;
 
@@ -55,7 +55,7 @@ public final class HelmClient implements AutoCloseable {
    * Creates a client backed by the first {@link HelmEngineProvider} discovered via {@link
    * ServiceLoader} (typically the FFM-backed {@code helm4j-runtime-native} provider).
    *
-   * @throws HelmRuntimeException if no provider is on the module path
+   * @throws HelmException if there is no runtime for this platform
    */
   public static HelmClient create() {
     return create(HelmClientOptions.builder().build());
@@ -66,8 +66,7 @@ public final class HelmClient implements AutoCloseable {
    * provider whose {@link HelmEngineProvider#id()} matches is chosen; otherwise the first provider
    * discovered wins.
    *
-   * @throws HelmRuntimeException if no matching provider is on the module path
-   * @throws HelmConfigurationException if the requested runtime id is unknown
+   * @throws HelmException if there is no matching runtime for this platform
    */
   public static HelmClient create(HelmClientOptions options) {
     Objects.requireNonNull(options, "options");
@@ -98,15 +97,16 @@ public final class HelmClient implements AutoCloseable {
           return provider;
         }
       }
-      throw new HelmConfigurationException(
-          "No HelmEngineProvider with id '" + options.runtimeId() + "' on the module path.");
+      throw unavailable("no HelmEngineProvider with id " + options.runtimeId());
     }
     return loaded
         .findFirst()
-        .orElseThrow(() ->
-            new HelmRuntimeException(
-                "No HelmEngineProvider found on the module path. Add the"
-                    + " helm4j-runtime-native module."));
+        .orElseThrow(
+            () -> unavailable("no HelmEngineProvider; add the helm4j-runtime-native module"));
+  }
+
+  private static HelmException unavailable(String message) {
+    return new HelmException(Reason.RUNTIME_UNAVAILABLE, "client.create", message, null, null);
   }
 
   public ReleasesClient releases() {

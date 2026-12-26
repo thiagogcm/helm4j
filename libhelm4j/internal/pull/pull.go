@@ -2,19 +2,16 @@
 package pull
 
 import (
-	"fmt"
-	"log/slog"
+	"context"
 
 	"helm.sh/helm/v4/pkg/action"
 
-	"github.com/thiagogcm/libhelm4j/internal/bridge"
 	"github.com/thiagogcm/libhelm4j/internal/helmenv"
-	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 )
 
 // Options captures the Helm flags relevant to `helm pull`.
 type Options struct {
-	helmenv.ClientOpts
+	Chart string `json:"chart"`
 
 	// Chart resolution (shared with install, upgrade, template, show)
 	helmenv.ChartPathOpts
@@ -25,34 +22,21 @@ type Options struct {
 	DestDir  string `json:"destDir,omitempty"`
 }
 
-// Response is the top-level JSON payload returned across the FFM boundary.
+// Response holds the text that Helm prints.
 type Response struct {
 	Output string `json:"output"`
 }
 
-// Run executes a helm pull for the given chart reference and returns the
-// JSON-encoded response string or an error.
-func Run(chartRef string, opts Options) (string, error) {
-	log := helmlog.Logger().With(
-		slog.String("operation", "pull"),
-		slog.String("chartRef", chartRef),
-	)
-
-	if chartRef == "" {
-		return "", fmt.Errorf("chart reference is required")
-	}
-
-	log.Debug("running helm pull")
-
-	env := helmenv.New(opts.ClientOpts)
-	if err := env.ConnectChartRegistry(chartRef, opts.ChartPathOpts); err != nil {
-		return "", fmt.Errorf("bootstrap helm: %w", err)
+// Run downloads a chart.
+func Run(_ context.Context, env *helmenv.Env, opts Options) (Response, error) {
+	if err := env.ConnectChartRegistry(opts.Chart, opts.ChartPathOpts); err != nil {
+		return Response{}, err
 	}
 
 	client := action.NewPull(action.WithConfig(env.Config))
 	client.Settings = env.Settings
 
-	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions, chartRef)
+	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions, opts.Chart)
 
 	// Pull-specific
 	client.Untar = opts.Untar
@@ -63,17 +47,6 @@ func Run(chartRef string, opts Options) (string, error) {
 		client.DestDir = opts.DestDir
 	}
 
-	output, err := client.Run(chartRef)
-	if err != nil {
-		return "", fmt.Errorf("helm pull: %w", err)
-	}
-
-	resp := Response{Output: output}
-	result, err := bridge.MarshalJSON(resp)
-	if err != nil {
-		return "", err
-	}
-
-	log.Debug("helm pull completed successfully")
-	return result, nil
+	output, err := client.Run(opts.Chart)
+	return Response{Output: output}, err
 }
