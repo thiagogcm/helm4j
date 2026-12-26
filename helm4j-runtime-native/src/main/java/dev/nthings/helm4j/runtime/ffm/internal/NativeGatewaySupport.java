@@ -187,6 +187,11 @@ final class NativeGatewaySupport {
         .toList();
   }
 
+  /** The native side leaves out empty text. */
+  static String textOrEmpty(@Nullable String value) {
+    return value == null ? "" : value;
+  }
+
   static Map<String, Object> mapOrEmpty(@Nullable Map<String, Object> value) {
     return value == null ? Map.of() : value;
   }

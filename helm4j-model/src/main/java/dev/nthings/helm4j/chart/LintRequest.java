@@ -14,11 +14,11 @@ public record LintRequest(
     boolean strict,
     boolean quiet,
     boolean withSubcharts,
-    Map<String, Object> values) {
+    Map<String, @Nullable Object> values) {
 
   public LintRequest {
     chartPath = Objects.requireNonNull(chartPath, "chartPath").toAbsolutePath();
-    values = ModelSupport.immutableMapOrEmpty(values);
+    values = ModelSupport.immutableValuesOrEmpty(values);
   }
 
   public static Builder builder() {
@@ -30,7 +30,7 @@ public record LintRequest(
     private boolean strict;
     private boolean quiet;
     private boolean withSubcharts;
-    private @Nullable Map<String, Object> values;
+    private @Nullable Map<String, @Nullable Object> values;
 
     private Builder() {}
 
@@ -54,7 +54,7 @@ public record LintRequest(
       return this;
     }
 
-    public Builder values(Map<String, Object> value) {
+    public Builder values(Map<String, @Nullable Object> value) {
       this.values = value;
       return this;
     }

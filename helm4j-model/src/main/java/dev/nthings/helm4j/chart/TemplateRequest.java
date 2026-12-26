@@ -24,7 +24,7 @@ public record TemplateRequest(
     boolean enableDns,
     boolean includeCrds,
     List<String> apiVersions,
-    Map<String, Object> values,
+    Map<String, @Nullable Object> values,
     Map<String, String> labels) {
 
   public TemplateRequest {
@@ -35,7 +35,7 @@ public record TemplateRequest(
     description = ModelSupport.normalizeBlankToNull(description);
     nameTemplate = ModelSupport.normalizeBlankToNull(nameTemplate);
     apiVersions = ModelSupport.immutableListOrEmpty(apiVersions);
-    values = ModelSupport.immutableMapOrEmpty(values);
+    values = ModelSupport.immutableValuesOrEmpty(values);
     labels = ModelSupport.immutableMapOrEmpty(labels);
   }
 
@@ -58,7 +58,7 @@ public record TemplateRequest(
     private boolean enableDns;
     private boolean includeCrds;
     private @Nullable List<String> apiVersions;
-    private @Nullable Map<String, Object> values;
+    private @Nullable Map<String, @Nullable Object> values;
     private @Nullable Map<String, String> labels;
 
     private Builder() {}
@@ -133,7 +133,7 @@ public record TemplateRequest(
       return this;
     }
 
-    public Builder values(Map<String, Object> value) {
+    public Builder values(Map<String, @Nullable Object> value) {
       this.values = value;
       return this;
     }
