@@ -35,6 +35,18 @@ public final class ModelSupport {
     return List.copyOf(value);
   }
 
+  /** Strips the names and drops the blank and repeated ones. */
+  public static List<String> normalizeNames(@Nullable List<String> value) {
+    if (value == null) {
+      return List.of();
+    }
+    return value.stream()
+        .filter(name -> name != null && !name.isBlank())
+        .map(String::strip)
+        .distinct()
+        .toList();
+  }
+
   public static <T> Map<String, T> immutableMapOrEmpty(@Nullable Map<String, T> value) {
     if (value == null || value.isEmpty()) {
       return Map.of();

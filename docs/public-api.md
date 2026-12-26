@@ -83,6 +83,8 @@ Credentials, TLS, and repository lookup settings belong to `ChartSource`. Helm s
 | `list`   | none                 | `ListResult<RepositorySummary>`     |
 | `remove` | `RemoveRepository`   | `ListResult<String>`                |
 
+`add` accepts a name that is already in use only with the same settings or with `forceUpdate(true)`. Helm4J and the Helm CLI share the repository file, and can change it at the same time.
+
 ### Registries and system
 
 | Namespace      | Method    | Request          | Result           |

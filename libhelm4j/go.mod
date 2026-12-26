@@ -6,6 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/Masterminds/semver/v3 v3.5.0
+	github.com/gofrs/flock v0.13.0
 	helm.sh/helm/v4 v4.3.3
 	// Stay on the Kubernetes minor that Helm requires: Helm 4.3 does not compile against 0.38.
 	k8s.io/cli-runtime v0.37.4
@@ -56,7 +57,6 @@ require (
 	github.com/go-openapi/swag/typeutils v0.27.1 // indirect
 	github.com/go-openapi/swag/yamlutils v0.27.1 // indirect
 	github.com/gobwas/glob v0.2.3 // indirect
-	github.com/gofrs/flock v0.13.0 // indirect
 	github.com/google/btree v1.1.3 // indirect
 	github.com/google/gnostic-models v0.7.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
