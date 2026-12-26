@@ -12,6 +12,8 @@ import dev.nthings.helm4j.chart.PackageChartRequest;
 import dev.nthings.helm4j.chart.ShowMode;
 import dev.nthings.helm4j.chart.ShowRequest;
 import dev.nthings.helm4j.chart.TemplateRequest;
+import dev.nthings.helm4j.release.DryRunMode;
+import dev.nthings.helm4j.release.InstallRelease;
 import dev.nthings.helm4j.runtime.ffm.FfmHelmEngineProvider;
 import dev.nthings.helm4j.spi.HelmEngine;
 import dev.nthings.helm4j.spi.HelmEngineConfig;
@@ -66,6 +68,7 @@ class NativeRuntimeSmokeTest {
         kind: ConfigMap
         metadata:
           name: demo
+          namespace: {{ .Release.Namespace }}
         data:
           size: "{{ .Values.size }}"
         """);
@@ -100,6 +103,27 @@ class NativeRuntimeSmokeTest {
     var manifest = engine.charts().template(request).manifest();
 
     assertTrue(manifest.contains("size: \"9007199254740993\""), manifest);
+  }
+
+  @Test
+  void resolvesTheNamespaceWhenTheRequestHasNone() {
+    var rendered =
+        engine
+            .charts()
+            .template(
+                TemplateRequest.builder().releaseName("demo").chart(ChartRef.local(chart)).build());
+    var installed =
+        engine
+            .releases()
+            .install(
+                InstallRelease.builder()
+                    .releaseName("demo")
+                    .chart(ChartRef.local(chart))
+                    .dryRun(DryRunMode.CLIENT)
+                    .build());
+
+    assertTrue(rendered.manifest().contains("namespace: default"), rendered::manifest);
+    assertEquals("default", installed.namespace());
   }
 
   @Test

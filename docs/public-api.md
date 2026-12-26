@@ -41,6 +41,8 @@ Every request-based operation has two overloads: a `Consumer<Builder>` for inlin
 | `getNotes`    | `GetRelease`       | `GetNotesResult`           |
 | `getMetadata` | `GetRelease`       | `GetMetadataResult`        |
 
+Requests without a `namespace` use the first one set by the `HELM_NAMESPACE` environment variable or the current kubeconfig context, and otherwise `default`. `upgrade` with `install(true)` creates the namespace of a new release only when the request names it.
+
 Release mutations expose Helm v4 wait modes through `WaitMode` and apply behavior through `ApplyStrategy`. Pending work is represented by `Release.status()`.
 
 ### Charts
