@@ -47,6 +47,7 @@ public record TestRelease(
       return this;
     }
 
+    /** Runs only the test hooks with these names. */
     public Builder filter(List<String> value) {
       this.filter = value;
       return this;

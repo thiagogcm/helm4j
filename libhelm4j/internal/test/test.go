@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
-	"time"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/release"
@@ -49,10 +48,9 @@ func Run(releaseName string, opts Options) (string, error) {
 	if strings.TrimSpace(releaseName) == "" {
 		return "", errors.New("release name is required")
 	}
-	if opts.Timeout != "" {
-		if _, err := time.ParseDuration(opts.Timeout); err != nil {
-			return "", fmt.Errorf("invalid timeout %q: %w", opts.Timeout, err)
-		}
+	timeout, err := bridge.ParseTimeout(opts.Timeout)
+	if err != nil {
+		return "", err
 	}
 
 	log.Debug("running helm test")
@@ -64,10 +62,7 @@ func Run(releaseName string, opts Options) (string, error) {
 
 	client := action.NewReleaseTesting(env.Config)
 	client.Namespace = env.Settings.Namespace()
-	if opts.Timeout != "" {
-		d, _ := time.ParseDuration(opts.Timeout) // already validated above
-		client.Timeout = d
-	}
+	client.Timeout = timeout
 	if len(opts.Filter) > 0 {
 		client.Filters[action.IncludeNameFilter] = opts.Filter
 	}
@@ -90,11 +85,16 @@ func Run(releaseName string, opts Options) (string, error) {
 		return "", fmt.Errorf("create accessor: %w", accErr)
 	}
 
-	// Collect test hook results. Hook events and phase require the v1 type;
-	// [releaseutil.V1Hooks] centralises the type-assertion ladder.
+	// Collect the results of the tests that ran. The release also holds the
+	// tests that the filter left out, with the outcome of an earlier run.
+	// Hook events and phase require the v1 type; [releaseutil.V1Hooks]
+	// centralises the type-assertion ladder.
 	var results []TestResult
 	for h := range releaseutil.V1Hooks(acc.Hooks()) {
-		if slices.Contains(h.Events, v1release.HookTest) {
+		if !slices.Contains(h.Events, v1release.HookTest) {
+			continue
+		}
+		if len(opts.Filter) == 0 || slices.Contains(opts.Filter, h.Name) {
 			results = append(results, TestResult{
 				Name:   h.Name,
 				Status: string(h.LastRun.Phase),

@@ -8,8 +8,6 @@ import (
 	"log/slog"
 	"strings"
 
-	"helm.sh/helm/v4/pkg/action"
-
 	"github.com/thiagogcm/libhelm4j/internal/bridge"
 	"github.com/thiagogcm/libhelm4j/internal/helmenv"
 	"github.com/thiagogcm/libhelm4j/internal/helmlog"
@@ -20,6 +18,7 @@ import (
 type Options struct {
 	helmenv.ClusterOpts
 
+	// Max limits the result to the latest revisions. Zero returns all of them.
 	Max int `json:"max,omitempty"`
 }
 
@@ -57,20 +56,16 @@ func Run(releaseName string, opts Options) (string, error) {
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}
 
-	client := action.NewHistory(env.Config)
-	client.Max = opts.Max
-
-	releases, err := client.Run(releaseName)
+	revisions, err := releaseutil.History(env.Config, releaseName)
 	if err != nil {
 		return "", fmt.Errorf("helm history: %w", err)
 	}
+	if opts.Max > 0 && len(revisions) > opts.Max {
+		revisions = revisions[len(revisions)-opts.Max:]
+	}
 
-	var entries []Entry
-	for _, rel := range releases {
-		info, mapErr := releaseutil.MapRelease(rel)
-		if mapErr != nil {
-			return "", fmt.Errorf("map release: %w", mapErr)
-		}
+	entries := make([]Entry, 0, len(revisions))
+	for _, info := range revisions {
 		entries = append(entries, Entry{
 			Revision:     info.Revision,
 			Updated:      info.LastDeployed,

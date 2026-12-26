@@ -56,6 +56,8 @@ These options shape every release change:
 
 Helm4J applies resources with the field manager `helm`, like the Helm CLI, so both can manage the same release.
 
+`list` returns releases in every state unless `states` selects some, for example `deployed`, `failed`, or `pending`. `history` returns the oldest revision first, and `max` keeps the latest ones.
+
 ### Charts
 
 | Method             | Request                               | Result                         |

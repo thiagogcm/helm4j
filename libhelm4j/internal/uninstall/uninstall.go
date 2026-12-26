@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
-	"time"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/kube"
@@ -34,8 +33,9 @@ type Options struct {
 
 // Response is the top-level JSON payload returned across the FFM boundary.
 type Response struct {
-	Release releaseutil.ReleaseInfo `json:"release"`
-	Info    string                  `json:"info"`
+	// Release is nil when there was no release to uninstall.
+	Release *releaseutil.ReleaseInfo `json:"release,omitempty"`
+	Info    string                   `json:"info"`
 }
 
 // Run executes a helm uninstall operation for the given release name.
@@ -48,11 +48,15 @@ func Run(releaseName string, opts Options) (string, error) {
 	if strings.TrimSpace(releaseName) == "" {
 		return "", errors.New("release name is required")
 	}
-	if opts.Timeout != "" {
-		_, err := time.ParseDuration(opts.Timeout)
-		if err != nil {
-			return "", fmt.Errorf("invalid timeout %q: %w", opts.Timeout, err)
-		}
+	timeout, err := bridge.ParseTimeout(opts.Timeout)
+	if err != nil {
+		return "", err
+	}
+	// Helm falls back to background deletion for a value that it does not know.
+	switch opts.DeletionPropagation {
+	case "", "background", "foreground", "orphan":
+	default:
+		return "", fmt.Errorf("invalid deletion propagation %q: must be one of \"background\", \"foreground\", \"orphan\"", opts.DeletionPropagation)
 	}
 
 	if err := bridge.ValidateWaitStrategy(opts.Wait); err != nil {
@@ -77,10 +81,7 @@ func Run(releaseName string, opts Options) (string, error) {
 	if opts.Wait != "" {
 		client.WaitStrategy = kube.WaitStrategy(opts.Wait)
 	}
-	if opts.Timeout != "" {
-		d, _ := time.ParseDuration(opts.Timeout) // already validated above in Run
-		client.Timeout = d
-	}
+	client.Timeout = timeout
 
 	res, err := client.Run(releaseName)
 	if err != nil {
@@ -89,7 +90,7 @@ func Run(releaseName string, opts Options) (string, error) {
 
 	// Helm v4's action.Uninstall returns (nil, nil) when IgnoreNotFound is set
 	// and the release does not exist. Treat that as a no-op success so the
-	// caller sees an empty Response rather than a panic.
+	// caller sees a Response without a release rather than a panic.
 	if res == nil {
 		return bridge.MarshalJSON(Response{})
 	}
@@ -100,7 +101,7 @@ func Run(releaseName string, opts Options) (string, error) {
 		if mapErr != nil {
 			return "", fmt.Errorf("map release: %w", mapErr)
 		}
-		resp.Release = info
+		resp.Release = &info
 	}
 
 	result, err := bridge.MarshalJSON(resp)

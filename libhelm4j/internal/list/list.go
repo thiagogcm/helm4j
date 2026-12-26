@@ -17,14 +17,16 @@ import (
 type Options struct {
 	helmenv.ClusterOpts
 
-	AllNamespaces bool     `json:"allNamespaces,omitempty"`
-	Filter        string   `json:"filter,omitempty"`
-	States        []string `json:"states,omitempty"` // e.g. ["deployed","failed"]
-	Limit         int      `json:"limit,omitempty"`
-	Offset        int      `json:"offset,omitempty"`
-	SortByDate    bool     `json:"sortByDate,omitempty"`
-	SortReverse   bool     `json:"sortReverse,omitempty"`
-	Selector      string   `json:"selector,omitempty"` // label selector
+	AllNamespaces bool   `json:"allNamespaces,omitempty"`
+	Filter        string `json:"filter,omitempty"`
+	// States selects releases by status, such as "deployed", or "pending" for
+	// every pending status. Empty selects all.
+	States      []string `json:"states,omitempty"`
+	Limit       int      `json:"limit,omitempty"`
+	Offset      int      `json:"offset,omitempty"`
+	SortByDate  bool     `json:"sortByDate,omitempty"`
+	SortReverse bool     `json:"sortReverse,omitempty"`
+	Selector    string   `json:"selector,omitempty"` // label selector
 }
 
 // Response is the top-level JSON payload returned across the FFM boundary.
@@ -38,7 +40,15 @@ func Run(opts Options) (string, error) {
 
 	log.Debug("running helm list")
 
-	env, err := helmenv.NewForCluster(opts.ClusterOpts)
+	states, err := stateMask(opts.States)
+	if err != nil {
+		return "", err
+	}
+
+	env, err := helmenv.NewWithOptions(helmenv.Options{
+		ClusterOpts:   opts.ClusterOpts,
+		AllNamespaces: opts.AllNamespaces,
+	})
 	if err != nil {
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}
@@ -51,18 +61,7 @@ func Run(opts Options) (string, error) {
 	client.ByDate = opts.SortByDate
 	client.SortReverse = opts.SortReverse
 	client.Selector = opts.Selector
-
-	if len(opts.States) > 0 {
-		var mask action.ListStates
-		for _, s := range opts.States {
-			mask |= action.ListStates(0).FromName(s)
-		}
-		client.StateMask = mask
-	} else {
-		// Default: all states (mirrors `helm list --all`).
-		client.All = true
-	}
-	client.SetStateMask()
+	client.StateMask = states
 
 	releases, err := client.Run()
 	if err != nil {
@@ -86,4 +85,24 @@ func Run(opts Options) (string, error) {
 
 	log.Debug("helm list completed", slog.Int("count", len(infos)))
 	return result, nil
+}
+
+// stateMask converts status names to the filter of Helm's list action.
+func stateMask(names []string) (action.ListStates, error) {
+	if len(names) == 0 {
+		return action.ListAll, nil
+	}
+	var mask action.ListStates
+	for _, name := range names {
+		if name == "pending" {
+			mask |= action.ListPendingInstall | action.ListPendingUpgrade | action.ListPendingRollback
+			continue
+		}
+		state := mask.FromName(name)
+		if state == action.ListUnknown {
+			return 0, fmt.Errorf("invalid release state %q", name)
+		}
+		mask |= state
+	}
+	return mask, nil
 }
