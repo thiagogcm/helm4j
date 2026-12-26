@@ -2,12 +2,15 @@
 package pkg
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 	"log/slog"
 
 	"helm.sh/helm/v4/pkg/action"
 
 	"github.com/thiagogcm/libhelm4j/internal/bridge"
+	"github.com/thiagogcm/libhelm4j/internal/helmenv"
 	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 )
 
@@ -44,22 +47,29 @@ func Run(chartPath string, opts Options) (string, error) {
 		return "", fmt.Errorf("chart path is required")
 	}
 
+	if opts.Sign && (opts.Key == "" || opts.Keyring == "") {
+		return "", errors.New("signing a chart requires a key and a keyring")
+	}
+
 	log.Debug("running helm package")
+
+	// Helm's package action ignores its own DependencyUpdate field and leaves the
+	// update to the caller.
+	if opts.DependencyUpdate {
+		if err := updateDependencies(chartPath, opts); err != nil {
+			return "", err
+		}
+	}
 
 	client := action.NewPackage()
 	client.Version = opts.Version
 	client.AppVersion = opts.AppVersion
-	client.Destination = opts.Destination
-	client.DependencyUpdate = opts.DependencyUpdate
+	// Helm resolves "." to an absolute path, but not an empty destination.
+	client.Destination = cmp.Or(opts.Destination, ".")
 	client.Sign = opts.Sign
 	client.Key = opts.Key
 	client.Keyring = opts.Keyring
 	client.PassphraseFile = opts.PassphraseFile
-	client.PlainHTTP = opts.PlainHTTP
-	client.InsecureSkipTLSVerify = opts.InsecureSkipTLSVerify
-	client.CertFile = opts.CertFile
-	client.KeyFile = opts.KeyFile
-	client.CaFile = opts.CaFile
 
 	path, err := client.Run(chartPath, nil)
 	if err != nil {
@@ -74,4 +84,21 @@ func Run(chartPath string, opts Options) (string, error) {
 
 	log.Debug("helm package completed successfully", slog.String("path", path))
 	return result, nil
+}
+
+func updateDependencies(chartPath string, opts Options) error {
+	env, err := helmenv.New()
+	if err != nil {
+		return fmt.Errorf("bootstrap helm: %w", err)
+	}
+	if err := env.ConnectRegistry(helmenv.RegistryOptions{
+		CertFile:              opts.CertFile,
+		KeyFile:               opts.KeyFile,
+		CaFile:                opts.CaFile,
+		InsecureSkipTLSVerify: opts.InsecureSkipTLSVerify,
+		PlainHTTP:             opts.PlainHTTP,
+	}); err != nil {
+		return err
+	}
+	return env.UpdateDependencies(chartPath, opts.Keyring)
 }
