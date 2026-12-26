@@ -1,6 +1,16 @@
 package helmenv
 
-import "helm.sh/helm/v4/pkg/action"
+import (
+	"path"
+	"strings"
+
+	"helm.sh/helm/v4/pkg/action"
+	"helm.sh/helm/v4/pkg/registry"
+)
+
+// AnyVersion is the version constraint that matches every version, including
+// pre-releases. Helm skips pre-releases when it gets no constraint.
+const AnyVersion = ">0.0.0-0"
 
 // ChartPathOpts carries the chart-resolution flags that are common across
 // install, upgrade, template, show, and pull operations. Embedding this
@@ -19,14 +29,15 @@ type ChartPathOpts struct {
 	CaFile                string `json:"caFile,omitempty"`
 	PassCredentialsAll    bool   `json:"passCredentialsAll,omitempty"`
 	Verify                bool   `json:"verify,omitempty"`
-	Devel                 bool   `json:"devel,omitempty"`
+	// Devel makes pre-releases eligible when nothing else selects a version.
+	Devel bool `json:"devel,omitempty"`
 }
 
-// ApplyTo copies the fields from this [ChartPathOpts] into an
-// [action.ChartPathOptions] value. Devel is intentionally excluded because
-// it is a field on the action struct itself, not on ChartPathOptions.
-func (c ChartPathOpts) ApplyTo(cpo *action.ChartPathOptions) {
-	cpo.Version = c.Version
+// ApplyTo copies the options for resolving chartRef into cpo. Devel becomes a
+// version constraint, because Helm's actions ignore their own Devel field and
+// leave that translation to the caller.
+func (c ChartPathOpts) ApplyTo(cpo *action.ChartPathOptions, chartRef string) {
+	cpo.Version = c.versionConstraint(chartRef)
 	cpo.RepoURL = c.RepoURL
 	cpo.Username = c.Username
 	cpo.Password = c.Password
@@ -38,6 +49,21 @@ func (c ChartPathOpts) ApplyTo(cpo *action.ChartPathOptions) {
 	cpo.CaFile = c.CaFile
 	cpo.PassCredentialsAll = c.PassCredentialsAll
 	cpo.Verify = c.Verify
+}
+
+// versionConstraint returns the version to request for chartRef. Devel applies
+// only when neither Version nor chartRef selects one: Helm rejects a constraint
+// that differs from the tag of an OCI reference.
+func (c ChartPathOpts) versionConstraint(chartRef string) string {
+	if c.Version == "" && c.Devel && !pinsVersion(chartRef) {
+		return AnyVersion
+	}
+	return c.Version
+}
+
+// pinsVersion reports whether chartRef is an OCI reference with a tag or digest.
+func pinsVersion(chartRef string) bool {
+	return registry.IsOCI(chartRef) && strings.ContainsAny(path.Base(chartRef), ":@")
 }
 
 // registryOptions derives [RegistryOptions] from the authentication and

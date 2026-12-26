@@ -17,6 +17,8 @@ import org.jspecify.annotations.Nullable;
  *     that the chart reference names
  * @param passCredentialsToAllHosts sends {@code credentials} to every host instead, including the
  *     registries that chart dependencies name; use it only with trusted charts
+ * @param includePreReleaseVersions lets the latest version be a pre-release; ignored when the
+ *     {@link ChartRef} selects a version, including through the tag or digest of an OCI reference
  */
 public record ChartSource(
     @Nullable String repositoryUrl,

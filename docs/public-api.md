@@ -66,6 +66,8 @@ ChartRef.oci("oci://registry.example.com/team/chart");
 ChartRef.local(Path.of("charts/my-chart"));
 ```
 
+A chart reference without a version resolves to the latest stable version. Set `includePreReleaseVersions` on `ChartSource` to let pre-releases count as the latest. It has no effect when the reference selects a version, including through an OCI tag or digest.
+
 Credentials, TLS, and repository lookup settings belong to `ChartSource`. Helm sends the credentials only to the host of `repositoryUrl` or, without one, to the host that the chart reference names. Other hosts, such as the registries of chart dependencies, use the credentials saved by `registries().login(...)`. Set `passCredentialsToAllHosts` to send them everywhere, and only for charts that you trust. `dependency` currently performs `helm dependency list`; build and update are not exposed by `DependencyRequest`.
 
 ### Repositories

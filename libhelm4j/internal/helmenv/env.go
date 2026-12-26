@@ -82,13 +82,8 @@ func NewWithOptions(opts Options) (*Env, error) {
 }
 
 // LocateAndLoadChart resolves the chart reference to a path on disk and
-// loads it. If devel is true and version is empty, prerelease versions
-// are included.
-func LocateAndLoadChart(chartRef, version string, devel bool, settings *cli.EnvSettings, locator ChartLocator) (string, chart.Charter, error) {
-	if version == "" && devel {
-		version = ">0.0.0-0"
-	}
-
+// loads it. The locator holds the version to resolve.
+func LocateAndLoadChart(chartRef string, settings *cli.EnvSettings, locator ChartLocator) (string, chart.Charter, error) {
 	chartPath, err := locator.LocateChart(chartRef, settings)
 	if err != nil {
 		return "", nil, fmt.Errorf("locate chart: %w", err)
@@ -120,7 +115,7 @@ type ChartLocator interface {
 // caller to `helm dependency build`.
 //
 // Charts without declared dependencies pass through unchanged.
-func EnsureDependencies(env *Env, ch chart.Charter, chartPath, chartRef, version string, devel, allowUpdate bool, locator ChartLocator) (chart.Charter, error) {
+func EnsureDependencies(env *Env, ch chart.Charter, chartPath, chartRef string, allowUpdate bool, locator ChartLocator) (chart.Charter, error) {
 	chAcc, err := chart.NewAccessor(ch)
 	if err != nil {
 		return ch, nil
@@ -150,7 +145,7 @@ func EnsureDependencies(env *Env, ch chart.Charter, chartPath, chartRef, version
 			return nil, fmt.Errorf("update dependencies: %w", err)
 		}
 
-		_, reloaded, err := LocateAndLoadChart(chartRef, version, devel, env.Settings, locator)
+		_, reloaded, err := LocateAndLoadChart(chartRef, env.Settings, locator)
 		if err != nil {
 			return nil, fmt.Errorf("reload chart after dependency update: %w", err)
 		}

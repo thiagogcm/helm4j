@@ -71,9 +71,9 @@ func Run(mode action.ShowOutputFormat, chartRef string, opts Options) (string, e
 	}
 
 	client := action.NewShow(mode, env.Config)
-	applyOptions(client, opts)
+	applyOptions(client, chartRef, opts)
 
-	chartPath, ch, err := helmenv.LocateAndLoadChart(chartRef, client.Version, client.Devel, env.Settings, client)
+	chartPath, ch, err := helmenv.LocateAndLoadChart(chartRef, env.Settings, client)
 	if err != nil {
 		log.Warn("failed to locate or load chart", slog.Any("error", err))
 		return "", err
@@ -115,10 +115,9 @@ func Run(mode action.ShowOutputFormat, chartRef string, opts Options) (string, e
 	return result, nil
 }
 
-func applyOptions(client *action.Show, opts Options) {
-	client.Devel = opts.Devel
+func applyOptions(client *action.Show, chartRef string, opts Options) {
 	client.JSONPathTemplate = opts.JSONPathTemplate
-	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions)
+	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions, chartRef)
 }
 
 func buildSections(client *action.Show, ch chart.Charter) (Sections, error) {
