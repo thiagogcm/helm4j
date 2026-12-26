@@ -86,6 +86,12 @@ Build first so `libhelm4j.so` exists, then run the offline examples:
 
 Available sample IDs are `system`, `charts`, `repositories`, and `releases`. With no arguments, the runner executes all four; repository examples need network access and release examples need a Kubernetes cluster.
 
+To run them as a [native image](docs/architecture.md#graalvm-native-image), use GraalVM for JDK 25:
+
+```bash
+JAVA_HOME=/path/to/graalvm ./gradlew :helm4j-samples:nativeRun
+```
+
 ## Documentation
 
 | Document                                 | Purpose                                                 |

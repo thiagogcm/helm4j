@@ -65,6 +65,19 @@ The FFM runtime searches for `libhelm4j.so` in this order:
 
 The current build and smoke test target Linux. The repository does not yet package native libraries into published artifacts.
 
+## GraalVM native image
+
+`helm4j-runtime-native` carries its own [reachability metadata](https://www.graalvm.org/latest/reference-manual/native-image/metadata/), so applications do not need to supply any for Helm4j. The file is in `META-INF/native-image/dev.nthings.helm4j/helm4j-runtime-native/` and registers:
+
+| Section      | Content                                                 | Changes when                                   |
+| ------------ | ------------------------------------------------------- | ---------------------------------------------- |
+| `foreign`    | One entry for each distinct signature in the C bindings | An export adds a new parameter or result shape |
+| `reflection` | The constructors of the private JSON payload records    | A payload record is added, renamed, or removed |
+
+`ReachabilityMetadataTest` compares both sections with the code and fails when they differ.
+
+A native image flattens modules onto the class path. Applications must therefore build it with `--enable-native-access=ALL-UNNAMED`. The image loads `libhelm4j.so` at run time through the same [lookup order](#native-library-lookup) as the JVM.
+
 ## Current configuration boundary
 
 `HelmClientOptions` separates provider selection from engine configuration. `runtime("native")` works today because the client consumes it during discovery. The native provider currently ignores `kubeContext` and custom properties; Helm therefore uses its normal environment and active context. This is an implementation gap, not a supported configuration path.

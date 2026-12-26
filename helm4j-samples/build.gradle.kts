@@ -151,7 +151,6 @@ graalvmNative {
         named("main") {
             imageName = "hello-helm"
             sharedLibrary = false
-            fallback = false
             verbose = false
             // The Substrate launcher honours -Dprop=value; pipe the chart path and
             // libhelm4j.so location through the same system properties used on HotSpot.
@@ -170,27 +169,9 @@ graalvmNative {
         }
     }
 
-    // The reachability-metadata repository ships pre-validated metadata for popular
-    // libraries (jackson, log4j2, slf4j); enabling it lets us avoid bundling those
-    // configs ourselves and keeps the project-owned metadata small.
+    // helm4j-runtime-native carries the metadata for its own foreign calls and JSON payloads.
+    // The reachability-metadata repository covers the third-party libraries.
     metadataRepository {
         enabled = true
-    }
-
-    // `./gradlew -Pagent run` runs the sample on HotSpot with the tracing agent and
-    // captures reflection / resource / foreign-function metadata. `metadataCopy`
-    // then moves the captured config into src/main/resources/META-INF/native-image
-    // where native-image picks it up automatically.
-    agent {
-        defaultMode = "standard"
-        builtinHeuristicFilter = true
-        builtinCallerFilter = true
-        trackReflectionMetadata = true
-
-        metadataCopy {
-            inputTaskNames.add("run")
-            outputDirectories.add("src/main/resources/META-INF/native-image/dev.nthings.helm4j/samples")
-            mergeWithExisting = true
-        }
     }
 }
