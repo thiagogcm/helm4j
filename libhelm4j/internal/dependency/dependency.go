@@ -18,6 +18,8 @@ import (
 
 // Options captures the Helm flags relevant to `helm dependency`.
 type Options struct {
+	helmenv.ClientOpts
+
 	// Mode selects the sub-operation: "list" (default), "build", or "update".
 	Mode                  string `json:"mode,omitempty"`
 	SkipRefresh           bool   `json:"skipRefresh,omitempty"`
@@ -106,11 +108,7 @@ func runBuildOrUpdate(chartPath string, opts Options, update bool, log *slog.Log
 	}
 	log.Debug("running helm dependency " + op)
 
-	env, err := helmenv.New()
-	if err != nil {
-		return "", fmt.Errorf("bootstrap helm: %w", err)
-	}
-
+	env := helmenv.New(opts.ClientOpts)
 	if err := env.ConnectRegistry(helmenv.RegistryOptions{
 		CertFile:              opts.CertFile,
 		KeyFile:               opts.KeyFile,
@@ -143,12 +141,11 @@ func runBuildOrUpdate(chartPath string, opts Options, update bool, log *slog.Log
 		man.Keyring = helmenv.VerificationKeyring(opts.Keyring)
 	}
 
+	run := man.Build
 	if update {
-		err = man.Update()
-	} else {
-		err = man.Build()
+		run = man.Update
 	}
-	if err != nil {
+	if err := run(); err != nil {
 		return "", fmt.Errorf("helm dependency %s: %w", op, err)
 	}
 

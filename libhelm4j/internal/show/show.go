@@ -25,6 +25,8 @@ import (
 
 // Options captures the Helm flags relevant to `helm show` and chart discovery.
 type Options struct {
+	helmenv.ClientOpts
+
 	// Chart resolution (shared with install, upgrade, template, pull)
 	helmenv.ChartPathOpts
 
@@ -64,8 +66,8 @@ func Run(mode action.ShowOutputFormat, chartRef string, opts Options) (string, e
 
 	log.Debug("running helm show")
 
-	env, err := helmenv.NewForChart(helmenv.ClusterOpts{}, chartRef, opts.ChartPathOpts)
-	if err != nil {
+	env := helmenv.New(opts.ClientOpts)
+	if err := env.ConnectChartRegistry(chartRef, opts.ChartPathOpts); err != nil {
 		log.Warn("failed to initialize helm environment", slog.Any("error", err))
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}

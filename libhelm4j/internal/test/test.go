@@ -61,7 +61,7 @@ func Run(releaseName string, opts Options) (string, error) {
 	}
 
 	client := action.NewReleaseTesting(env.Config)
-	client.Namespace = env.Settings.Namespace()
+	client.Namespace = env.Namespace
 	client.Timeout = timeout
 	if len(opts.Filter) > 0 {
 		client.Filters[action.IncludeNameFilter] = opts.Filter

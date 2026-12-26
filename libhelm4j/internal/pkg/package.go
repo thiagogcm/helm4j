@@ -16,6 +16,8 @@ import (
 
 // Options captures the Helm flags relevant to `helm package`.
 type Options struct {
+	helmenv.ClientOpts
+
 	Version               string `json:"version,omitempty"`
 	AppVersion            string `json:"appVersion,omitempty"`
 	Destination           string `json:"destination,omitempty"`
@@ -87,10 +89,7 @@ func Run(chartPath string, opts Options) (string, error) {
 }
 
 func updateDependencies(chartPath string, opts Options) error {
-	env, err := helmenv.New()
-	if err != nil {
-		return fmt.Errorf("bootstrap helm: %w", err)
-	}
+	env := helmenv.New(opts.ClientOpts)
 	if err := env.ConnectRegistry(helmenv.RegistryOptions{
 		CertFile:              opts.CertFile,
 		KeyFile:               opts.KeyFile,

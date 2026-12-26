@@ -2,6 +2,7 @@ package dev.nthings.helm4j;
 
 import java.util.Objects;
 import java.util.ServiceLoader;
+import java.util.function.Consumer;
 
 import dev.nthings.helm4j.client.charts.ChartsClient;
 import dev.nthings.helm4j.client.registries.RegistriesClient;
@@ -72,6 +73,13 @@ public final class HelmClient implements AutoCloseable {
     Objects.requireNonNull(options, "options");
     var provider = resolveProvider(options);
     return new HelmClient(provider.create(options.toEngineConfig()));
+  }
+
+  /** Creates a client with inline options, like {@link #create(HelmClientOptions)}. */
+  public static HelmClient create(Consumer<HelmClientOptions.Builder> configure) {
+    var builder = HelmClientOptions.builder();
+    configure.accept(builder);
+    return create(builder.build());
   }
 
   /**

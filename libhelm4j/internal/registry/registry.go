@@ -17,6 +17,8 @@ import (
 
 // Options captures the authentication and TLS settings for registry operations.
 type Options struct {
+	helmenv.ClientOpts
+
 	Username  string `json:"username,omitempty"`
 	Password  string `json:"password,omitempty"`
 	CertFile  string `json:"certFile,omitempty"`
@@ -48,7 +50,7 @@ func Run(mode, hostname string, opts Options) (string, error) {
 	case "login":
 		return runLogin(log, hostname, opts)
 	case "logout":
-		return runLogout(log, hostname)
+		return runLogout(log, hostname, opts)
 	case "":
 		return "", errors.New("registry mode is required (login or logout)")
 	default:
@@ -59,11 +61,7 @@ func Run(mode, hostname string, opts Options) (string, error) {
 func runLogin(log *slog.Logger, hostname string, opts Options) (string, error) {
 	log.Debug("running helm registry login")
 
-	env, err := helmenv.New()
-	if err != nil {
-		return "", fmt.Errorf("bootstrap helm: %w", err)
-	}
-
+	env := helmenv.New(opts.ClientOpts)
 	// Helm's own TLS login options panic on an unreadable certificate file, so the
 	// client is built with the TLS settings instead.
 	if err := env.ConnectRegistry(helmenv.RegistryOptions{
@@ -94,14 +92,10 @@ func runLogin(log *slog.Logger, hostname string, opts Options) (string, error) {
 	return result, nil
 }
 
-func runLogout(log *slog.Logger, hostname string) (string, error) {
+func runLogout(log *slog.Logger, hostname string, opts Options) (string, error) {
 	log.Debug("running helm registry logout")
 
-	env, err := helmenv.New()
-	if err != nil {
-		return "", fmt.Errorf("bootstrap helm: %w", err)
-	}
-
+	env := helmenv.New(opts.ClientOpts)
 	if err := env.ConnectRegistry(helmenv.RegistryOptions{}); err != nil {
 		return "", err
 	}

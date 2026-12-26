@@ -14,6 +14,8 @@ import (
 
 // Options captures the Helm flags relevant to `helm pull`.
 type Options struct {
+	helmenv.ClientOpts
+
 	// Chart resolution (shared with install, upgrade, template, show)
 	helmenv.ChartPathOpts
 
@@ -42,8 +44,8 @@ func Run(chartRef string, opts Options) (string, error) {
 
 	log.Debug("running helm pull")
 
-	env, err := helmenv.NewForChart(helmenv.ClusterOpts{}, chartRef, opts.ChartPathOpts)
-	if err != nil {
+	env := helmenv.New(opts.ClientOpts)
+	if err := env.ConnectChartRegistry(chartRef, opts.ChartPathOpts); err != nil {
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}
 

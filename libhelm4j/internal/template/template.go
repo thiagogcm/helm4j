@@ -68,7 +68,7 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 
 	client := action.NewInstall(env.Config)
 	client.DryRunStrategy = action.DryRunStrategy("client")
-	client.Namespace = env.Settings.Namespace()
+	client.Namespace = env.Namespace
 	applyOptions(client, chartRef, opts)
 
 	client.ReleaseName, err = releaseutil.ResolveName(client, releaseName, chartRef)

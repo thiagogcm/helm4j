@@ -215,7 +215,7 @@ final class NativeChartGateway implements ChartGateway {
                 bridge.template(
                     utf8(request.releaseName()),
                     utf8(request.chart().asReference()),
-                    support.toClusterJsonBytes(NativeOptions.template(request), "template")));
+                    support.toJsonBytes(NativeOptions.template(request), "template")));
 
     var response =
         requireResponse(

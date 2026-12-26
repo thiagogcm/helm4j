@@ -5,15 +5,17 @@
 package helmenv
 
 import (
+	"cmp"
 	"fmt"
 	"log/slog"
-	"os"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart"
 	"helm.sh/helm/v4/pkg/chart/loader"
 	"helm.sh/helm/v4/pkg/cli"
 	"helm.sh/helm/v4/pkg/kube"
+	"helm.sh/helm/v4/pkg/storage"
+	"k8s.io/cli-runtime/pkg/genericclioptions"
 
 	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 )
@@ -27,83 +29,154 @@ func init() {
 }
 
 // Env bundles the Helm CLI settings and action configuration needed by
-// every Helm operation. Create one via [New].
+// every Helm operation. Create one via [New], or via [NewForCluster] for an
+// operation that depends on a cluster.
 type Env struct {
 	Settings *cli.EnvSettings
 	Config   *action.Configuration
+	// Namespace is the one to work in. Only [NewForCluster] sets it.
+	Namespace string
 }
 
-// ClusterOpts selects where an operation works. Every operation that reads or
-// changes releases embeds it in its options. Empty fields keep the choice of
-// the Helm environment variables and the current kubeconfig context.
+// ClientOpts holds the settings of the client that requests an operation.
+// Every operation embeds it in its options. Empty fields keep the choice of
+// the environment variables.
+type ClientOpts struct {
+	// Cluster replaces HELM_NAMESPACE and every HELM_KUBE* variable.
+	Cluster *Cluster `json:"cluster,omitempty"`
+	Storage *Storage `json:"storage,omitempty"`
+	Files   Files    `json:"files,omitzero"`
+}
+
+// Files holds the paths of the files that Helm shares between operations.
+type Files struct {
+	RepositoryConfig string `json:"repositoryConfig,omitempty"`
+	RepositoryCache  string `json:"repositoryCache,omitempty"`
+	RegistryConfig   string `json:"registryConfig,omitempty"`
+	ContentCache     string `json:"contentCache,omitempty"`
+}
+
+// ClusterOpts selects where an operation on releases works.
 type ClusterOpts struct {
-	Namespace   string `json:"namespace,omitempty"`
-	KubeContext string `json:"kubeContext,omitempty"`
+	ClientOpts
+	// Namespace is empty for the one of the cluster settings.
+	Namespace string `json:"namespace,omitempty"`
 }
 
-// Options configures environment initialization behavior.
-type Options struct {
-	ClusterOpts
-	// AllNamespaces gives access to the releases of every namespace.
-	AllNamespaces bool
+// New provisions a Helm environment for an operation that needs no cluster.
+func New(client ClientOpts) *Env {
+	debugEnabled := helmlog.SetLevelFromEnv()
+
+	settings := cli.New()
+	settings.Debug = debugEnabled
+	// Helm takes this field for the path of one file, but KUBECONFIG may list
+	// several. Without it, the Kubernetes client reads the variable itself.
+	settings.KubeConfig = ""
+	settings.RepositoryConfig = cmp.Or(client.Files.RepositoryConfig, settings.RepositoryConfig)
+	settings.RepositoryCache = cmp.Or(client.Files.RepositoryCache, settings.RepositoryCache)
+	settings.RegistryConfig = cmp.Or(client.Files.RegistryConfig, settings.RegistryConfig)
+	settings.ContentCache = cmp.Or(client.Files.ContentCache, settings.ContentCache)
+
+	return &Env{
+		Settings: settings,
+		Config:   action.NewConfiguration(action.ConfigurationSetLogger(helmlog.Handler())),
+	}
 }
 
-// New provisions a fresh Helm CLI environment and action configuration.
-// It mirrors the initialisation performed by the helm CLI binary so that
-// every operation starts from a consistent baseline.
-func New() (*Env, error) {
-	return NewWithOptions(Options{})
+// NewForCluster provisions an environment for the releases of one namespace in
+// the selected cluster.
+func NewForCluster(opts ClusterOpts) (*Env, error) {
+	return newForCluster(opts, false)
 }
 
-// NewForCluster provisions an environment for the selected cluster.
-func NewForCluster(cluster ClusterOpts) (*Env, error) {
-	return NewWithOptions(Options{ClusterOpts: cluster})
+// NewForAllNamespaces provisions an environment for every release in the
+// selected cluster.
+func NewForAllNamespaces(opts ClusterOpts) (*Env, error) {
+	return newForCluster(opts, true)
+}
+
+func newForCluster(opts ClusterOpts, allNamespaces bool) (*Env, error) {
+	env := New(opts.ClientOpts)
+	getter, err := env.selectCluster(opts)
+	if err != nil {
+		return nil, err
+	}
+	releaseNamespace := env.Namespace
+	if allNamespaces {
+		releaseNamespace = ""
+	}
+	if err := env.openReleases(getter, opts.Storage, releaseNamespace); err != nil {
+		return nil, err
+	}
+	helmlog.Logger().Debug("initialized helm environment", slog.String("namespace", env.Namespace))
+	return env, nil
 }
 
 // NewForChart provisions an environment for the selected cluster, with a
-// registry client that can fetch chartRef using the settings in opts.
-func NewForChart(cluster ClusterOpts, chartRef string, opts ChartPathOpts) (*Env, error) {
-	env, err := NewForCluster(cluster)
+// registry client that can fetch chartRef using the settings in chart.
+func NewForChart(opts ClusterOpts, chartRef string, chart ChartPathOpts) (*Env, error) {
+	env, err := NewForCluster(opts)
 	if err != nil {
 		return nil, err
 	}
-	registryOpts, err := opts.registryOptions(chartRef)
-	if err != nil {
-		return nil, err
-	}
-	if err := env.ConnectRegistry(registryOpts); err != nil {
+	if err := env.ConnectChartRegistry(chartRef, chart); err != nil {
 		return nil, err
 	}
 	return env, nil
 }
 
-// NewWithOptions provisions a fresh Helm CLI environment with explicit
-// initialization options for shared bootstrap settings.
-func NewWithOptions(opts Options) (*Env, error) {
-	debugEnabled := helmlog.SetLevelFromEnv()
-
-	settings := cli.New()
-	settings.Debug = debugEnabled
-	if opts.KubeContext != "" {
-		settings.KubeContext = opts.KubeContext
+// ClientNamespace returns the namespace of the cluster settings in client.
+func ClientNamespace(client ClientOpts) (string, error) {
+	env := New(client)
+	if _, err := env.selectCluster(ClusterOpts{ClientOpts: client}); err != nil {
+		return "", err
 	}
+	return env.Namespace, nil
+}
+
+// selectCluster sets the namespace of e and returns the clients for the
+// selected cluster.
+func (e *Env) selectCluster(opts ClusterOpts) (genericclioptions.RESTClientGetter, error) {
 	if opts.Namespace != "" {
-		settings.SetNamespace(opts.Namespace)
+		e.Settings.SetNamespace(opts.Namespace)
+	}
+	getter := e.Settings.RESTClientGetter()
+	if opts.Cluster == nil {
+		e.Namespace = e.Settings.Namespace()
+		return getter, nil
 	}
 
-	releaseNamespace := settings.Namespace()
-	if opts.AllNamespaces {
-		releaseNamespace = ""
+	config, err := opts.Cluster.clientConfig(opts.Namespace)
+	if err != nil {
+		return nil, err
 	}
-
-	cfg := action.NewConfiguration(action.ConfigurationSetLogger(helmlog.Handler()))
-	if err := cfg.Init(settings.RESTClientGetter(), releaseNamespace, os.Getenv("HELM_DRIVER")); err != nil {
-		return nil, fmt.Errorf("init action configuration: %w", err)
+	e.Namespace, _, err = config.Namespace()
+	if err != nil {
+		return nil, fmt.Errorf("read cluster settings: %w", err)
 	}
+	// Helm sets its request limits, retries, and user agent on every connection.
+	return newClusterClients(config, getter.(*genericclioptions.ConfigFlags).WrapConfigFn), nil
+}
 
-	helmlog.Logger().Debug("initialized helm environment", slog.String("namespace", settings.Namespace()))
-
-	return &Env{Settings: settings, Config: cfg}, nil
+// openReleases connects the configuration of e to the storage of the releases
+// in namespace, or in every namespace if it is empty.
+func (e *Env) openReleases(getter genericclioptions.RESTClientGetter, selected *Storage, namespace string) error {
+	selected = cmp.Or(selected, storageFromEnv())
+	helmDriver := selected.Driver
+	if helmDriver == sqlDriver {
+		helmDriver = "" // Helm would open a connection that nothing closes.
+	}
+	if err := e.Config.Init(getter, namespace, helmDriver); err != nil {
+		return fmt.Errorf("init action configuration: %w", err)
+	}
+	if selected.Driver == sqlDriver {
+		database, err := openSQL(selected.SQLConnection, namespace)
+		if err != nil {
+			return err
+		}
+		e.Config.Releases = storage.Init(database)
+	}
+	return nil
 }
 
 // LocateAndLoadChart resolves the chart reference to a path on disk and
