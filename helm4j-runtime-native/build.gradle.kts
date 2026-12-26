@@ -33,7 +33,25 @@ helm4jConventions {
         )
 }
 
-tasks.test {
+testing {
+    suites {
+        // Needs a cluster and the Helm CLI, so `check` leaves it out. Run it with `just cluster-test`.
+        register<JvmTestSuite>("clusterTest") {
+            useJUnitJupiter(libs.versions.junit)
+            dependencies {
+                implementation(project(":helm4j-client"))
+                runtimeOnly(project())
+            }
+            targets.configureEach {
+                testTask {
+                    doNotTrackState("The result depends on the cluster.")
+                }
+            }
+        }
+    }
+}
+
+tasks.withType<Test>().configureEach {
     // The tests run on the classpath (unnamed module); the published jar carries the
     // Enable-Native-Access manifest attribute for the named module.
     jvmArgs("--enable-native-access=ALL-UNNAMED")

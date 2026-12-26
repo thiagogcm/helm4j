@@ -1,6 +1,7 @@
 # helm4j dev workflow. Run `just` to list recipes.
 #
 # Requires: just >= 1.58, JDK 25, Go 1.27 (see libhelm4j/go.mod), ripgrep (rg).
+#   - cluster-test additionally needs kind, kubectl, and helm on PATH.
 #   - jextract additionally needs LLVM_HOME and `jextract` on PATH.
 #   - dev recipes (dev-env, typecheck) need Bun >= 1.4.2.
 
@@ -39,6 +40,18 @@ clean:
 [group('test')]
 test:
     {{ gradle }} test
+
+# Run the Java tests that need a cluster, against a local kind cluster.
+[group('test')]
+cluster-test cluster="helm4j": go-build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # The kubeconfig of kind, so that the tests cannot reach any other cluster.
+    HELM4J_TEST_KUBECONFIG="$(mktemp)"
+    export HELM4J_TEST_KUBECONFIG
+    trap 'rm -f "$HELM4J_TEST_KUBECONFIG"' EXIT
+    kind get kubeconfig --name {{ cluster }} > "$HELM4J_TEST_KUBECONFIG"
+    {{ gradle }} :{{ native_module }}:clusterTest
 
 # Run Java tests + JaCoCo coverage report + threshold verification.
 [group('test')]

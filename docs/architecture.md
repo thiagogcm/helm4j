@@ -88,3 +88,13 @@ The client consumes `runtime` during [discovery](#provider-lifecycle) and passes
 - one connection pool for each SQL connection string and namespace, because Helm cannot close the pool that it opens.
 
 For a client with a `cluster` setting, `libhelm4j` creates the Kubernetes clients itself instead of through Helm's settings, which always mix in environment variables. It keeps the API discovery of such a cluster in memory for one operation.
+
+## Tests
+
+| Recipe              | Scope                                                                   | Needs                                 |
+| ------------------- | ----------------------------------------------------------------------- | ------------------------------------- |
+| `just go-test`      | Go operations against an API server that only stores releases           | Go                                    |
+| `just test`         | The Java API through the native library, without a cluster              | A built `libhelm4j.so`                |
+| `just cluster-test` | The Java API on a kind cluster, checked with `kubectl` and the Helm CLI | A kind cluster, `kubectl`, and `helm` |
+
+`just cluster-test <name>` takes the kubeconfig from kind, so the tests cannot reach any other cluster. The name defaults to `helm4j`, the cluster of `just dev-env`. CI runs all three.

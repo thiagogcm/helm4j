@@ -82,9 +82,8 @@ tasks.named("check") {
 spotless {
     java {
         target(
-            "src/main/java/**/*.java",
-            "src/main/generated/**/*.java",
-            "src/test/java/**/*.java"
+            "src/*/java/**/*.java",
+            "src/main/generated/**/*.java"
         )
 
         removeUnusedImports()
