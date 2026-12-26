@@ -25,7 +25,7 @@ import dev.nthings.helm4j.release.UpgradeRelease;
 /**
  * SPI for release lifecycle and inspection operations.
  *
- * <p>Mutations return a domain value on success. Failures throw {@code HelmCommandException}; the
+ * <p>Mutations return a domain value on success. Failures throw {@code HelmException}; the
  * pending-on-cluster case is encoded by {@link Release#status()} (e.g. {@code PENDING_INSTALL}).
  */
 public interface ReleaseGateway {

@@ -31,15 +31,15 @@ jobs:
           go-version-file: "libhelm4j/go.mod"
           cache-dependency-path: "libhelm4j/go.sum"
 
-      - name: Install just and ripgrep
+      - name: Install just
         uses: taiki-e/install-action@v2
         with:
-          tool: just,ripgrep
+          tool: just
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run full verification (Go + native parity + Java + coverage)
+      - name: Run full verification (Go + Java + coverage)
         run: just ci
 
       - name: Upload test results

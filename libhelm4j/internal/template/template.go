@@ -3,23 +3,22 @@
 package template
 
 import (
-	"errors"
+	"context"
 	"fmt"
-	"log/slog"
 	"strings"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/release"
 
-	"github.com/thiagogcm/libhelm4j/internal/bridge"
 	"github.com/thiagogcm/libhelm4j/internal/helmenv"
-	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 	"github.com/thiagogcm/libhelm4j/internal/releaseutil"
 )
 
 // Options captures the Helm flags relevant to `helm template`.
 type Options struct {
-	helmenv.ClusterOpts
+	Name      string `json:"name"`
+	Chart     string `json:"chart"`
+	Namespace string `json:"namespace,omitempty"`
 
 	// Chart resolution (shared with install, upgrade, show, pull)
 	helmenv.ChartPathOpts
@@ -40,48 +39,34 @@ type Options struct {
 	Labels                   map[string]string `json:"labels,omitempty"`
 }
 
-// Response is the top-level JSON payload returned across the FFM boundary.
+// Response holds the rendered release.
 type Response struct {
 	Release  releaseutil.ReleaseInfo `json:"release"`
 	Manifest string                  `json:"manifest"`
 }
 
-// Run executes a helm template operation for the given release name and chart
-// reference. It returns the JSON-encoded response string or an error.
-func Run(releaseName, chartRef string, opts Options) (string, error) {
-	log := helmlog.Logger().With(
-		slog.String("operation", "template"),
-		slog.String("releaseName", releaseName),
-		slog.String("chartRef", chartRef),
-	)
-
-	if strings.TrimSpace(chartRef) == "" {
-		return "", errors.New("chart reference is required")
-	}
-
-	log.Debug("running helm template")
-
-	env, err := helmenv.NewForChart(opts.ClusterOpts, chartRef, opts.ChartPathOpts)
-	if err != nil {
-		return "", fmt.Errorf("bootstrap helm: %w", err)
+// Run renders a chart.
+func Run(ctx context.Context, env *helmenv.Env, opts Options) (Response, error) {
+	if err := env.ConnectForChart(ctx, opts.Namespace, opts.Chart, opts.ChartPathOpts); err != nil {
+		return Response{}, err
 	}
 
 	client := action.NewInstall(env.Config)
 	client.DryRunStrategy = action.DryRunStrategy("client")
 	client.Namespace = env.Namespace
-	applyOptions(client, chartRef, opts)
+	applyOptions(client, opts)
 
-	client.ReleaseName, err = releaseutil.ResolveName(client, releaseName, chartRef)
-	if err != nil {
-		return "", err
+	var err error
+	if client.ReleaseName, err = releaseutil.ResolveName(client, opts.Name, opts.Chart); err != nil {
+		return Response{}, err
 	}
 
-	ch, err := helmenv.LoadCompleteChart(env, chartRef, opts.ChartPathOpts, opts.DependencyUpdate, client)
+	ch, err := env.LoadCompleteChart(ctx, opts.Chart, opts.ChartPathOpts, opts.DependencyUpdate, client)
 	if err != nil {
-		return "", err
+		return Response{}, err
 	}
 	if err := helmenv.CheckInstallable(ch); err != nil {
-		return "", err
+		return Response{}, err
 	}
 
 	vals := opts.Values
@@ -91,27 +76,20 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 
 	rel, err := client.Run(ch, vals)
 	if err != nil {
-		return "", fmt.Errorf("helm template: %w", err)
+		return Response{}, err
 	}
 
 	info, err := releaseutil.MapRelease(rel)
 	if err != nil {
-		return "", fmt.Errorf("map release: %w", err)
+		return Response{}, fmt.Errorf("map release: %w", err)
 	}
 
 	manifest, err := renderedManifest(rel, !opts.DisableHooks)
 	if err != nil {
-		return "", err
+		return Response{}, err
 	}
 
-	resp := Response{Release: info, Manifest: manifest}
-	result, err := bridge.MarshalJSON(resp)
-	if err != nil {
-		return "", err
-	}
-
-	log.Debug("helm template completed successfully")
-	return result, nil
+	return Response{Release: info, Manifest: manifest}, nil
 }
 
 // renderedManifest returns the resources of rel as one YAML stream. Helm keeps
@@ -132,8 +110,8 @@ func renderedManifest(rel release.Releaser, includeHooks bool) (string, error) {
 	return manifest.String(), nil
 }
 
-func applyOptions(client *action.Install, chartRef string, opts Options) {
-	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions, chartRef)
+func applyOptions(client *action.Install, opts Options) {
+	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions, opts.Chart)
 
 	client.Description = opts.Description
 	client.SkipCRDs = opts.SkipCRDs

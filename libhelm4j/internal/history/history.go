@@ -3,20 +3,16 @@
 package history
 
 import (
-	"errors"
-	"fmt"
-	"log/slog"
-	"strings"
+	"context"
 
-	"github.com/thiagogcm/libhelm4j/internal/bridge"
 	"github.com/thiagogcm/libhelm4j/internal/helmenv"
-	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 	"github.com/thiagogcm/libhelm4j/internal/releaseutil"
 )
 
 // Options captures the Helm flags relevant to `helm history`.
 type Options struct {
-	helmenv.ClusterOpts
+	Name      string `json:"name"`
+	Namespace string `json:"namespace,omitempty"`
 
 	// Max limits the result to the latest revisions. Zero returns all of them.
 	Max int `json:"max,omitempty"`
@@ -33,32 +29,20 @@ type Entry struct {
 	Description  string `json:"description"`
 }
 
-// Response is the top-level JSON payload returned across the FFM boundary.
+// Response lists revisions, oldest first.
 type Response struct {
 	Entries []Entry `json:"entries"`
 }
 
-// Run executes a helm history operation for the given release name.
-func Run(releaseName string, opts Options) (string, error) {
-	log := helmlog.Logger().With(
-		slog.String("operation", "history"),
-		slog.String("releaseName", releaseName),
-	)
-
-	if strings.TrimSpace(releaseName) == "" {
-		return "", errors.New("release name is required")
+// Run returns the revisions of a release.
+func Run(ctx context.Context, env *helmenv.Env, opts Options) (Response, error) {
+	if err := env.Connect(ctx, opts.Namespace); err != nil {
+		return Response{}, err
 	}
 
-	log.Debug("running helm history")
-
-	env, err := helmenv.NewForCluster(opts.ClusterOpts)
+	revisions, err := releaseutil.History(env.Config, opts.Name)
 	if err != nil {
-		return "", fmt.Errorf("bootstrap helm: %w", err)
-	}
-
-	revisions, err := releaseutil.History(env.Config, releaseName)
-	if err != nil {
-		return "", fmt.Errorf("helm history: %w", err)
+		return Response{}, err
 	}
 	if opts.Max > 0 && len(revisions) > opts.Max {
 		revisions = revisions[len(revisions)-opts.Max:]
@@ -77,12 +61,5 @@ func Run(releaseName string, opts Options) (string, error) {
 		})
 	}
 
-	resp := Response{Entries: entries}
-	result, err := bridge.MarshalJSON(resp)
-	if err != nil {
-		return "", err
-	}
-
-	log.Debug("helm history completed", slog.Int("entries", len(entries)))
-	return result, nil
+	return Response{Entries: entries}, nil
 }

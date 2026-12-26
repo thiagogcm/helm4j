@@ -1,39 +1,35 @@
-// Package version exposes the Helm SDK and Go runtime version metadata
-// so the Java side can report accurate toolchain information.
+// Package version reports the versions of the native library and of what it is
+// built with.
 package version
 
 import (
+	"context"
 	"runtime"
 	"runtime/debug"
 
-	"github.com/thiagogcm/libhelm4j/internal/bridge"
-	"github.com/thiagogcm/libhelm4j/internal/helmlog"
+	"github.com/thiagogcm/libhelm4j/internal/helmenv"
 )
 
-// Info is the structured version payload returned across the FFM boundary.
+// Options is empty.
+type Options struct{}
+
+// Info holds the versions.
 type Info struct {
 	Version     string `json:"version"`
 	GoVersion   string `json:"goVersion"`
 	HelmVersion string `json:"helmVersion"`
 }
 
-// Run returns the JSON-encoded version info string.
-func Run() (string, error) {
-	helmlog.Logger().Debug("running helm version")
-
-	info := Info{
-		GoVersion: runtime.Version(),
-	}
-
-	if buildInfo, ok := debug.ReadBuildInfo(); ok {
-		info.Version = buildInfo.Main.Version
-		for _, dep := range buildInfo.Deps {
-			if dep.Path == "helm.sh/helm/v4" {
-				info.HelmVersion = dep.Version
-				break
+// Run returns the versions.
+func Run(context.Context, *helmenv.Env, Options) (Info, error) {
+	info := Info{GoVersion: runtime.Version()}
+	if build, ok := debug.ReadBuildInfo(); ok {
+		info.Version = build.Main.Version
+		for _, dependency := range build.Deps {
+			if dependency.Path == "helm.sh/helm/v4" {
+				info.HelmVersion = dependency.Version
 			}
 		}
 	}
-
-	return bridge.MarshalJSON(info)
+	return info, nil
 }

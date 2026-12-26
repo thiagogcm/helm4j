@@ -1,7 +1,6 @@
 package test
 
 import (
-	"encoding/json/v2"
 	"testing"
 
 	"helm.sh/helm/v4/pkg/release/common"
@@ -20,13 +19,9 @@ func TestRunOmitsTestsThatTheFilterLeavesOut(t *testing.T) {
 	}}
 	helmtest.Store(t, "default", rel)
 
-	result, err := Run("demo", Options{Filter: []string{"other"}})
+	response, err := Run(t.Context(), helmtest.Env(), Options{Name: "demo", Filter: []string{"other"}})
 	if err != nil {
 		t.Fatalf("test: %v", err)
-	}
-	var response Response
-	if err := json.Unmarshal([]byte(result), &response); err != nil {
-		t.Fatalf("decode response: %v", err)
 	}
 	if len(response.Results) != 0 {
 		t.Errorf("results = %v, want none", response.Results)

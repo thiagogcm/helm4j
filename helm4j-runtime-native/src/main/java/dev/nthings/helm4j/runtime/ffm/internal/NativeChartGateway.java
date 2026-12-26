@@ -25,46 +25,21 @@ import dev.nthings.helm4j.chart.ShowRequest;
 import dev.nthings.helm4j.chart.ShowResult;
 import dev.nthings.helm4j.chart.TemplateRequest;
 import dev.nthings.helm4j.chart.TemplateResult;
-import dev.nthings.helm4j.errors.HelmConfigurationException;
 import dev.nthings.helm4j.model.ListResult;
 import dev.nthings.helm4j.spi.ChartGateway;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.jspecify.annotations.Nullable;
 
-import static dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport.listOrEmpty;
-import static dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport.mapReleasePayload;
-import static dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport.requireResponse;
-import static dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport.runtimeFailure;
-import static dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport.utf8;
-
-/** Chart-oriented operations (search, pull/push, package, dependency, show, template, lint). */
-final class NativeChartGateway implements ChartGateway {
-
-  private static final Logger log = LoggerFactory.getLogger(NativeChartGateway.class);
-
-  private final NativeGatewaySupport support;
-
-  NativeChartGateway(NativeGatewaySupport support) {
-    this.support = Objects.requireNonNull(support, "support");
-  }
+/** Finds, downloads, builds, and renders charts. */
+record NativeChartGateway(HelmCalls calls) implements ChartGateway {
 
   @Override
   public ListResult<RepoChartSummary> searchRepository(SearchCharts request) {
-    Objects.requireNonNull(request, "request");
-
-    log.debug("Searching repositories: keyword={}", request.keyword());
-    var root =
-        support.invokeRootOrThrow(
-            "search repo",
-            bridge ->
-                bridge.search(
-                    utf8("repo"),
-                    support.toJsonBytes(NativeOptions.searchRepo(request), "search repo")));
-
-    var response = support.convert(root, SearchPayload.class, "search repo");
-    var charts =
-        listOrEmpty(response == null ? null : response.results()).stream()
+    var response =
+        calls.call(
+            "chart.searchRepositories", NativeOptions.searchRepo(request), SearchPayload.class);
+    return ListResult.of(
+        response.results().stream()
             .map(entry ->
                 new RepoChartSummary(
                     entry.name(),
@@ -74,26 +49,15 @@ final class NativeChartGateway implements ChartGateway {
                     entry.score(),
                     entry.repositoryName(),
                     entry.repositoryUrl()))
-            .toList();
-    return ListResult.of(charts);
+            .toList());
   }
 
   @Override
   public ListResult<HubChartSummary> searchHub(SearchHub request) {
-    Objects.requireNonNull(request, "request");
-
-    log.debug("Searching hub: keyword={}", request.keyword());
-    var root =
-        support.invokeRootOrThrow(
-            "search hub",
-            bridge ->
-                bridge.search(
-                    utf8("hub"),
-                    support.toJsonBytes(NativeOptions.searchHub(request), "search hub")));
-
-    var response = support.convert(root, SearchPayload.class, "search hub");
-    var charts =
-        listOrEmpty(response == null ? null : response.results()).stream()
+    var response =
+        calls.call("chart.searchHub", NativeOptions.searchHub(request), SearchPayload.class);
+    return ListResult.of(
+        response.results().stream()
             .map(entry ->
                 new HubChartSummary(
                     entry.name(),
@@ -104,177 +68,74 @@ final class NativeChartGateway implements ChartGateway {
                     entry.url(),
                     entry.repositoryName(),
                     entry.repositoryUrl()))
-            .toList();
-    return ListResult.of(charts);
+            .toList());
   }
 
   @Override
   public PullResult pull(PullRequest request) {
-    Objects.requireNonNull(request, "request");
-
-    log.debug("Pulling chart: chartRef={}", request.chart().asReference());
-    var root =
-        support.invokeRootOrThrow(
-            "pull",
-            bridge ->
-                bridge.pull(
-                    utf8(request.chart().asReference()),
-                    support.toJsonBytes(NativeOptions.pull(request), "pull")));
-
-    var response = support.convert(root, PullPayload.class, "pull");
-    return new PullResult(response == null ? "" : response.output());
+    var response = calls.call("chart.pull", NativeOptions.pull(request), OutputPayload.class);
+    return new PullResult(response.output());
   }
 
   @Override
   public PushResult push(PushRequest request) {
-    Objects.requireNonNull(request, "request");
-    if (request.chartReference() == null || request.remote() == null) {
-      throw new HelmConfigurationException("Push requires chart reference and remote");
-    }
-
-    log.debug("Pushing chart: chartRef={}, remote={}", request.chartReference(), request.remote());
-    var root =
-        support.invokeRootOrThrow(
-            "push",
-            bridge ->
-                bridge.push(
-                    utf8(request.chartReference()),
-                    utf8(request.remote()),
-                    support.toJsonBytes(NativeOptions.push(request), "push")));
-
-    var response = support.convert(root, PushPayload.class, "push");
-    return new PushResult(response == null ? "" : response.output());
+    Objects.requireNonNull(request.chartReference(), "chartReference");
+    Objects.requireNonNull(request.remote(), "remote");
+    var response = calls.call("chart.push", NativeOptions.push(request), OutputPayload.class);
+    return new PushResult(response.output());
   }
 
   @Override
   public PackageChartResult packageChart(PackageChartRequest request) {
-    Objects.requireNonNull(request, "request");
-    if (request.chartPath() == null) {
-      throw new HelmConfigurationException("Package requires chart path");
-    }
-
-    log.debug("Packaging chart: chartPath={}", request.chartPath());
-    var root =
-        support.invokeRootOrThrow(
-            "package",
-            bridge ->
-                bridge.packageChart(
-                    utf8(request.chartPath().toString()),
-                    support.toJsonBytes(NativeOptions.packageChart(request), "package")));
-
-    var response = support.convert(root, PackagePayload.class, "package");
-    return new PackageChartResult(response == null ? null : response.path());
+    Objects.requireNonNull(request.chartPath(), "chartPath");
+    var response =
+        calls.call("chart.package", NativeOptions.packageChart(request), PackagePayload.class);
+    return new PackageChartResult(response.path());
   }
 
   @Override
   public DependencyResult dependency(DependencyRequest request) {
-    Objects.requireNonNull(request, "request");
-    if (request.chartPath() == null) {
-      throw new HelmConfigurationException("Dependency operation requires chart path");
-    }
-
-    log.debug("Listing chart dependencies: chartPath={}", request.chartPath());
-    var root =
-        support.invokeRootOrThrow(
-            "dependency",
-            bridge ->
-                bridge.dependency(
-                    utf8(request.chartPath().toString()),
-                    support.toJsonBytes(NativeOptions.dependency(request), "dependency")));
-
-    var response = support.convert(root, DependencyPayload.class, "dependency");
-    return new DependencyResult(response == null ? "" : response.output());
+    Objects.requireNonNull(request.chartPath(), "chartPath");
+    var response =
+        calls.call(
+            "chart.listDependencies", NativeOptions.dependency(request), OutputPayload.class);
+    return new DependencyResult(response.output());
   }
 
   @Override
   public ShowResult show(ShowMode mode, ChartRef chartReference, ShowRequest request) {
-    var response = runShow(mode, chartReference, request);
+    var response =
+        calls.call(
+            "chart.show", NativeOptions.show(mode, chartReference, request), ShowPayload.class);
     var sections = response.sections();
     return new ShowResult(
         mode,
-        response.chartRef(),
+        chartReference.asReference(),
         response.chartPath(),
         sections.chart(),
         sections.values(),
         sections.readme(),
-        listOrEmpty(sections.crds()),
+        sections.crds(),
         response.cliOutput());
   }
 
   @Override
   public TemplateResult template(TemplateRequest request) {
-    Objects.requireNonNull(request, "request");
-    log.debug(
-        "Templating chart: name={}, chart={}",
-        request.releaseName(),
-        request.chart().asReference());
-    var root =
-        support.invokeRootOrThrow(
-            "template",
-            bridge ->
-                bridge.template(
-                    utf8(request.releaseName()),
-                    utf8(request.chart().asReference()),
-                    support.toJsonBytes(NativeOptions.template(request), "template")));
-
     var response =
-        requireResponse(
-            support.convert(root, TemplatePayload.class, "template"), "template", "data");
-    return new TemplateResult(
-        mapReleasePayload(requireResponse(response.release(), "template", "release"), "template"),
-        response.manifest());
+        calls.call("chart.template", NativeOptions.template(request), TemplatePayload.class);
+    return new TemplateResult(response.release().toRelease(), response.manifest());
   }
 
   @Override
   public LintResult lint(LintRequest request) {
-    Objects.requireNonNull(request, "request");
-
-    log.debug("Linting chart: path={}", request.chartPath());
-    var root =
-        support.invokeRootOrThrow(
-            "lint",
-            bridge ->
-                bridge.lint(
-                    utf8(request.chartPath().toString()),
-                    support.toJsonBytes(NativeOptions.lint(request), "lint")));
-
-    var response = support.convert(root, LintPayload.class, "lint");
+    var response = calls.call("chart.lint", NativeOptions.lint(request), LintPayload.class);
     var messages =
-        listOrEmpty(response == null ? null : response.messages()).stream()
-            .map(m -> new LintMessage(LintSeverity.fromWireValue(m.severity()), m.message()))
+        response.messages().stream()
+            .map(message ->
+                new LintMessage(LintSeverity.fromWireValue(message.severity()), message.message()))
             .toList();
     return new LintResult(
-        messages,
-        response == null ? 0 : response.totalCharts(),
-        response == null ? 0 : response.chartsTested(),
-        response == null ? 0 : response.chartsFailed());
-  }
-
-  private ShowPayload runShow(ShowMode mode, ChartRef chartReference, ShowRequest request) {
-    Objects.requireNonNull(mode, "mode");
-    Objects.requireNonNull(chartReference, "chartReference");
-    Objects.requireNonNull(request, "request");
-
-    var operation = "show " + mode.wireValue();
-    log.debug("Show operation: mode={}, chart={}", mode.wireValue(), chartReference.asReference());
-    var root =
-        support.invokeRootOrThrow(
-            operation,
-            bridge ->
-                bridge.show(
-                    utf8(mode.wireValue()),
-                    utf8(chartReference.asReference()),
-                    support.toJsonBytes(NativeOptions.show(chartReference, request), operation)));
-
-    var response =
-        requireResponse(support.convert(root, ShowPayload.class, operation), operation, "data");
-    requireResponse(response.sections(), operation, "sections");
-
-    if (response.mode() != null && !mode.wireValue().equals(response.mode())) {
-      throw runtimeFailure("decodeResponse", operation, "Native show response mode mismatch", null);
-    }
-
-    return response;
+        messages, response.totalCharts(), response.chartsTested(), response.chartsFailed());
   }
 
   private record SearchPayload(List<SearchResultPayload> results) {}
@@ -289,15 +150,13 @@ final class NativeChartGateway implements ChartGateway {
       String repositoryName,
       String repositoryUrl) {}
 
-  private record ShowPayload(
-      String mode,
-      String chartRef,
-      String chartPath,
-      ShowSectionsPayload sections,
-      String cliOutput) {}
+  private record ShowPayload(String chartPath, ShowSectionsPayload sections, String cliOutput) {}
 
   private record ShowSectionsPayload(
-      String chart, String values, String readme, List<String> crds) {}
+      @Nullable String chart,
+      @Nullable String values,
+      @Nullable String readme,
+      List<String> crds) {}
 
   private record TemplatePayload(NativeReleasePayload release, String manifest) {}
 
@@ -306,11 +165,7 @@ final class NativeChartGateway implements ChartGateway {
 
   private record LintMessagePayload(String severity, String message) {}
 
-  private record PullPayload(String output) {}
-
-  private record PushPayload(String output) {}
+  private record OutputPayload(String output) {}
 
   private record PackagePayload(String path) {}
-
-  private record DependencyPayload(String output) {}
 }

@@ -1,7 +1,8 @@
-// Package search implements `helm search <mode>` operations.
+// Package search implements `helm search`.
 package search
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -15,7 +16,6 @@ import (
 	"helm.sh/helm/v4/pkg/repo/v1"
 
 	"github.com/thiagogcm/libhelm4j/internal/helmenv"
-	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 )
 
 // searchMaxScore is the threshold passed to the upstream search.Index.
@@ -28,8 +28,6 @@ var ErrNoRepositoriesConfigured = errors.New("no repositories configured")
 
 // Options captures the options for helm search operations.
 type Options struct {
-	helmenv.ClientOpts
-
 	Keyword        string `json:"keyword,omitempty"`
 	Regexp         bool   `json:"regexp,omitempty"`
 	Versions       bool   `json:"versions,omitempty"`
@@ -53,29 +51,17 @@ type Result struct {
 	RepositoryURL  string `json:"repositoryUrl,omitempty"`
 }
 
-// Response is the response for the search operation.
+// Response holds the charts that match.
 type Response struct {
-	Mode    string   `json:"mode"`
 	Results []Result `json:"results"`
 }
 
-func runRepo(opts Options) ([]Result, error) {
-	log := helmlog.Logger()
-
-	log.Debug(
-		"running helm search",
-		slog.Bool("regexp", opts.Regexp),
-		slog.Bool("versions", opts.Versions),
-		slog.Bool("devel", opts.Devel),
-		slog.Bool("failOnNoResult", opts.FailOnNoResult),
-	)
-
-	env := helmenv.New(opts.ClientOpts)
-
+// Repositories searches the cached indexes of the configured repositories.
+func Repositories(_ context.Context, env *helmenv.Env, opts Options) (Response, error) {
 	// Build a search index using the upstream search package.
 	rf, repoURLByName, err := loadRepoIndex(env.Settings.RepositoryConfig)
 	if err != nil {
-		return nil, err
+		return Response{}, err
 	}
 
 	idx := search.NewIndex()
@@ -84,10 +70,10 @@ func runRepo(opts Options) ([]Result, error) {
 		ind, err := repo.LoadIndexFile(filepath.Join(env.Settings.RepositoryCache, indexFile))
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
-				log.Warn("repository index not found; skipping repository",
+				env.Log.Warn("repository index not found; skipping repository",
 					slog.String("repository", repository.Name))
 			} else {
-				log.Warn("failed to load repository index; skipping repository",
+				env.Log.Warn("failed to load repository index; skipping repository",
 					slog.String("repository", repository.Name),
 					slog.Any("error", err))
 			}
@@ -105,7 +91,7 @@ func runRepo(opts Options) ([]Result, error) {
 	} else {
 		matched, err = idx.Search(opts.Keyword, searchMaxScore, opts.Regexp)
 		if err != nil {
-			return nil, fmt.Errorf("search index: %w", err)
+			return Response{}, fmt.Errorf("search index: %w", err)
 		}
 	}
 
@@ -123,7 +109,7 @@ func runRepo(opts Options) ([]Result, error) {
 
 	constraint, err := semver.NewConstraint(versionExpr)
 	if err != nil {
-		return nil, fmt.Errorf("an invalid version/constraint format: %w", err)
+		return Response{}, fmt.Errorf("an invalid version/constraint format: %w", err)
 	}
 
 	var filtered []*search.Result
@@ -141,7 +127,7 @@ func runRepo(opts Options) ([]Result, error) {
 
 		v, err := semver.NewVersion(r.Chart.Version)
 		if err != nil {
-			log.Debug("skipping chart with invalid version",
+			env.Log.Debug("skipping chart with invalid version",
 				slog.String("name", r.Name),
 				slog.String("version", r.Chart.Version),
 				slog.Any("error", err))
@@ -154,7 +140,7 @@ func runRepo(opts Options) ([]Result, error) {
 	}
 
 	if len(filtered) == 0 && opts.FailOnNoResult {
-		return nil, errors.New("no results found")
+		return Response{}, errors.New("no results found")
 	}
 
 	results := make([]Result, len(filtered))
@@ -174,27 +160,21 @@ func runRepo(opts Options) ([]Result, error) {
 		}
 	}
 
-	log.Debug("helm search completed", slog.Int("resultCount", len(results)))
-
-	return results, nil
+	return Response{Results: results}, nil
 }
 
 // loadRepoIndex loads the repository file and returns the repo file plus a
 // name→URL map for enriching search results.
 func loadRepoIndex(repoFile string) (*repo.File, map[string]string, error) {
-	log := helmlog.Logger()
-
 	rf, err := repo.LoadFile(repoFile)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			log.Debug("repository configuration missing", slog.String("repoFile", repoFile))
 			return nil, nil, ErrNoRepositoriesConfigured
 		}
 		return nil, nil, fmt.Errorf("load repository config %q: %w", repoFile, err)
 	}
 
 	if len(rf.Repositories) == 0 {
-		log.Debug("repository configuration is empty", slog.String("repoFile", repoFile))
 		return nil, nil, ErrNoRepositoriesConfigured
 	}
 

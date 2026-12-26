@@ -1,6 +1,7 @@
 package helmenv
 
 import (
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -27,7 +28,7 @@ func startRegistry(t *testing.T) (string, *atomic.Bool) {
 	return strings.TrimPrefix(server.URL, "http://"), &authenticated
 }
 
-func TestNewForChartScopesCredentialsToTheNamedRegistry(t *testing.T) {
+func TestConnectChartRegistryScopesCredentialsToTheNamedRegistry(t *testing.T) {
 	tests := map[string]struct {
 		passCredentialsAll bool
 	}{
@@ -40,14 +41,15 @@ func TestNewForChartScopesCredentialsToTheNamedRegistry(t *testing.T) {
 			namedHost, namedAuthenticated := startRegistry(t)
 			otherHost, otherAuthenticated := startRegistry(t)
 
-			env, err := NewForChart(ClusterOpts{}, "oci://"+namedHost+"/charts/app", ChartPathOpts{
+			env := New(ClientOpts{}, slog.DiscardHandler)
+			err := env.ConnectChartRegistry("oci://"+namedHost+"/charts/app", ChartPathOpts{
 				Username:           "robot",
 				Password:           "s3cret",
 				PlainHTTP:          true,
 				PassCredentialsAll: tc.passCredentialsAll,
 			})
 			if err != nil {
-				t.Fatalf("create environment: %v", err)
+				t.Fatalf("connect registry: %v", err)
 			}
 			for _, host := range []string{namedHost, otherHost} {
 				if _, err := env.Config.RegistryClient.Tags(host + "/charts/app"); err == nil {

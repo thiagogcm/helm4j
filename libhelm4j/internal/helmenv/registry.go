@@ -3,14 +3,11 @@ package helmenv
 import (
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
 
 	"helm.sh/helm/v4/pkg/registry"
-
-	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 )
 
 // RegistryOptions captures the authentication and transport settings used
@@ -64,14 +61,6 @@ func (e *Env) buildRegistryClient(opts RegistryOptions) (*registry.Client, error
 			out = os.Stderr
 		}
 	}
-
-	helmlog.Logger().Debug(
-		"building registry client",
-		slog.Bool("plainHTTP", opts.PlainHTTP),
-		slog.Bool("insecureSkipTLSVerify", opts.InsecureSkipTLSVerify),
-		slog.Bool("hasClientCert", opts.CertFile != "" || opts.KeyFile != ""),
-		slog.Bool("hasCAFile", opts.CaFile != ""),
-	)
 
 	clientOpts := []registry.ClientOption{
 		registry.ClientOptDebug(e.Settings.Debug),

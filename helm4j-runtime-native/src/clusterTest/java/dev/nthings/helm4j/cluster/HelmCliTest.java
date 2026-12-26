@@ -7,7 +7,7 @@ import java.util.Map;
 
 import dev.nthings.helm4j.HelmClient;
 import dev.nthings.helm4j.config.ClusterConnection;
-import dev.nthings.helm4j.errors.HelmCommandException;
+import dev.nthings.helm4j.errors.HelmException;
 import dev.nthings.helm4j.release.HistoryEntry;
 
 import org.junit.jupiter.api.AfterEach;
@@ -80,7 +80,7 @@ class HelmCliTest {
         """);
 
     assertThrows(
-        HelmCommandException.class,
+        HelmException.class,
         () ->
             helm.releases()
                 .upgrade(b ->

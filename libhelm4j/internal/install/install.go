@@ -3,25 +3,20 @@
 package install
 
 import (
-	"errors"
-	"fmt"
-	"log/slog"
-	"strings"
+	"context"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/kube"
 
-	"github.com/thiagogcm/libhelm4j/internal/bridge"
 	"github.com/thiagogcm/libhelm4j/internal/helmenv"
-	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 	"github.com/thiagogcm/libhelm4j/internal/releaseutil"
 )
 
-// Options captures the Helm flags relevant to `helm install` and chart
-// discovery. JSON tags use the same camelCase convention as every other
-// operation in libhelm4j.
+// Options captures the Helm flags relevant to `helm install`.
 type Options struct {
-	helmenv.ClusterOpts
+	Name      string `json:"name"`
+	Chart     string `json:"chart"`
+	Namespace string `json:"namespace,omitempty"`
 
 	// Chart resolution (shared with upgrade, template, show, pull)
 	helmenv.ChartPathOpts
@@ -53,109 +48,48 @@ type Options struct {
 	Labels map[string]string `json:"labels,omitempty"`
 }
 
-// ReleaseInfo is an alias for the shared release info type.
-type ReleaseInfo = releaseutil.ReleaseInfo
-
-// Response is the top-level JSON payload returned across the FFM boundary.
-type Response struct {
-	Release releaseutil.ReleaseInfo `json:"release"`
-}
-
-// Run executes a helm install operation for the given release name and chart
-// reference. It returns the JSON-encoded response string or an error.
-func Run(releaseName, chartRef string, opts Options) (string, error) {
-	log := helmlog.Logger().With(
-		slog.String("operation", "install"),
-		slog.String("releaseName", releaseName),
-		slog.String("chartRef", chartRef),
-	)
-
-	if strings.TrimSpace(chartRef) == "" {
-		return "", errors.New("chart reference is required")
-	}
-
-	timeout, err := bridge.ParseTimeout(opts.Timeout)
+// Run installs a chart. After a failed install, it returns the release that the
+// failure left behind along with the error.
+func Run(ctx context.Context, env *helmenv.Env, opts Options) (*releaseutil.ReleaseInfo, error) {
+	timeout, err := helmenv.ParseTimeout(opts.Timeout)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	if err := bridge.ValidateWaitStrategy(opts.Wait); err != nil {
-		return "", err
-	}
-
-	log.Debug("running helm install")
-
-	// --- bootstrap environment ---
-	env, err := helmenv.NewForChart(opts.ClusterOpts, chartRef, opts.ChartPathOpts)
-	if err != nil {
-		log.Warn("failed to initialize helm environment", slog.Any("error", err))
-		return "", fmt.Errorf("bootstrap helm: %w", err)
+	if err := env.ConnectForChart(ctx, opts.Namespace, opts.Chart, opts.ChartPathOpts); err != nil {
+		return nil, err
 	}
 
-	// --- configure the install action ---
 	client := action.NewInstall(env.Config)
 	client.Namespace = env.Namespace
 	client.Timeout = timeout
-	applyOptions(client, chartRef, opts)
-
-	client.ReleaseName, err = releaseutil.ResolveName(client, releaseName, chartRef)
-	if err != nil {
-		return "", err
+	applyOptions(client, opts)
+	if opts.RollbackOnFailure {
+		env.KeepCleanup()
 	}
 
-	// --- locate and load the chart ---
-	ch, err := helmenv.LoadCompleteChart(env, chartRef, opts.ChartPathOpts, opts.DependencyUpdate, client)
+	client.ReleaseName, err = releaseutil.ResolveName(client, opts.Name, opts.Chart)
 	if err != nil {
-		log.Warn("failed to load chart", slog.Any("error", err))
-		return "", err
+		return nil, err
+	}
+
+	ch, err := env.LoadCompleteChart(ctx, opts.Chart, opts.ChartPathOpts, opts.DependencyUpdate, client)
+	if err != nil {
+		return nil, err
 	}
 	if err := helmenv.CheckInstallable(ch); err != nil {
-		return "", err
+		return nil, err
 	}
 
-	// --- run the install ---
 	vals := opts.Values
 	if vals == nil {
 		vals = map[string]any{}
 	}
-
-	rel, err := client.Run(ch, vals)
-	if err != nil {
-		log.Warn("helm install command failed", slog.Any("error", err))
-		return "", fmt.Errorf("helm install: %w", err)
-	}
-
-	// --- build response ---
-	info, err := releaseutil.MapRelease(rel)
-	if err != nil {
-		log.Warn("failed to map release to response", slog.Any("error", err))
-		return "", fmt.Errorf("map release: %w", err)
-	}
-
-	log.Debug("helm install command completed",
-		slog.String("release", info.Name),
-		slog.String("namespace", info.Namespace),
-		slog.Int("revision", info.Revision),
-	)
-
-	resp := Response{Release: info}
-
-	result, err := bridge.MarshalJSON(resp)
-	if err != nil {
-		log.Warn("failed to marshal install response", slog.Any("error", err))
-		return "", err
-	}
-
-	log.Debug("helm install completed successfully")
-	return result, nil
+	return releaseutil.MapResult(client.Run(ch, vals))
 }
 
-// applyOptions maps [Options] fields onto the Helm SDK [action.Install]
-// client, mirroring the approach used by show.applyOptions.
-func applyOptions(client *action.Install, chartRef string, opts Options) {
-	// ChartPathOptions
-	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions, chartRef)
+func applyOptions(client *action.Install, opts Options) {
+	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions, opts.Chart)
 
-	// Install-specific flags
 	client.CreateNamespace = opts.CreateNamespace
 	client.WaitForJobs = opts.WaitForJobs
 	client.Description = opts.Description

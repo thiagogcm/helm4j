@@ -3,24 +3,22 @@
 package lint
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
-	"log/slog"
 	"path/filepath"
 	"strings"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart/v2/lint/support"
 
-	"github.com/thiagogcm/libhelm4j/internal/bridge"
 	"github.com/thiagogcm/libhelm4j/internal/helmenv"
-	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 )
 
 // Options captures the Helm flags relevant to `helm lint`.
 type Options struct {
-	helmenv.ClientOpts
+	Path string `json:"path"`
 
 	Strict        bool           `json:"strict,omitempty"`
 	Quiet         bool           `json:"quiet,omitempty"`
@@ -34,7 +32,7 @@ type Message struct {
 	Message  string `json:"message"`
 }
 
-// Response is the top-level JSON payload returned across the FFM boundary.
+// Response holds the findings and how many charts were checked.
 type Response struct {
 	Messages     []Message `json:"messages"`
 	TotalCharts  int       `json:"totalCharts"`
@@ -42,39 +40,26 @@ type Response struct {
 	ChartsFailed int       `json:"chartsFailed"`
 }
 
-// Run executes a helm lint operation for the given chart path.
-// It returns the JSON-encoded response string or an error.
-func Run(chartPath string, opts Options) (string, error) {
-	log := helmlog.Logger().With(
-		slog.String("operation", "lint"),
-		slog.String("chartPath", chartPath),
-	)
-
-	if strings.TrimSpace(chartPath) == "" {
-		return "", fmt.Errorf("chart path is required")
-	}
-
-	log.Debug("running helm lint")
-
-	namespace, err := helmenv.ClientNamespace(opts.ClientOpts)
-	if err != nil {
-		return "", fmt.Errorf("bootstrap helm: %w", err)
+// Run checks a chart.
+func Run(_ context.Context, env *helmenv.Env, opts Options) (Response, error) {
+	if err := env.ResolveNamespace(); err != nil {
+		return Response{}, err
 	}
 
 	client := action.NewLint()
 	client.Strict = opts.Strict
-	client.Namespace = namespace
+	client.Namespace = env.Namespace
 
 	vals := opts.Values
 	if vals == nil {
 		vals = make(map[string]any)
 	}
 
-	paths := []string{chartPath}
+	paths := []string{opts.Path}
 	if opts.WithSubcharts {
-		subcharts, err := findSubcharts(chartPath)
+		subcharts, err := findSubcharts(opts.Path)
 		if err != nil {
-			return "", fmt.Errorf("find subcharts: %w", err)
+			return Response{}, fmt.Errorf("find subcharts: %w", err)
 		}
 		paths = append(paths, subcharts...)
 	}
@@ -107,13 +92,7 @@ func Run(chartPath string, opts Options) (string, error) {
 		}
 	}
 
-	out, err := bridge.MarshalJSON(resp)
-	if err != nil {
-		return "", err
-	}
-
-	log.Debug("helm lint completed", slog.Int("messages", len(resp.Messages)))
-	return out, nil
+	return resp, nil
 }
 
 // findSubcharts returns the paths of the charts below the charts/ directory of

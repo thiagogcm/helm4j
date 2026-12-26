@@ -2,22 +2,17 @@
 package registry
 
 import (
-	"errors"
-	"fmt"
+	"context"
 	"io"
-	"log/slog"
-	"strings"
 
 	"helm.sh/helm/v4/pkg/action"
 
-	"github.com/thiagogcm/libhelm4j/internal/bridge"
 	"github.com/thiagogcm/libhelm4j/internal/helmenv"
-	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 )
 
 // Options captures the authentication and TLS settings for registry operations.
 type Options struct {
-	helmenv.ClientOpts
+	Hostname string `json:"hostname"`
 
 	Username  string `json:"username,omitempty"`
 	Password  string `json:"password,omitempty"`
@@ -28,40 +23,11 @@ type Options struct {
 	PlainHTTP bool   `json:"plainHttp,omitempty"`
 }
 
-// Response is the top-level JSON payload returned across the FFM boundary.
-type Response struct {
-	Hostname string `json:"hostname"`
-	Status   string `json:"status"`
-}
+// Response is empty, because Helm reports nothing.
+type Response struct{}
 
-// Run executes a helm registry login or logout operation.
-func Run(mode, hostname string, opts Options) (string, error) {
-	log := helmlog.Logger().With(
-		slog.String("operation", "registry"),
-		slog.String("mode", mode),
-		slog.String("hostname", hostname),
-	)
-
-	if strings.TrimSpace(hostname) == "" {
-		return "", errors.New("hostname is required")
-	}
-
-	switch strings.ToLower(strings.TrimSpace(mode)) {
-	case "login":
-		return runLogin(log, hostname, opts)
-	case "logout":
-		return runLogout(log, hostname, opts)
-	case "":
-		return "", errors.New("registry mode is required (login or logout)")
-	default:
-		return "", fmt.Errorf("unsupported registry mode: %s", mode)
-	}
-}
-
-func runLogin(log *slog.Logger, hostname string, opts Options) (string, error) {
-	log.Debug("running helm registry login")
-
-	env := helmenv.New(opts.ClientOpts)
+// Login checks credentials for a registry and saves them.
+func Login(_ context.Context, env *helmenv.Env, opts Options) (Response, error) {
 	// Helm's own TLS login options panic on an unreadable certificate file, so the
 	// client is built with the TLS settings instead.
 	if err := env.ConnectRegistry(helmenv.RegistryOptions{
@@ -70,47 +36,19 @@ func runLogin(log *slog.Logger, hostname string, opts Options) (string, error) {
 		CaFile:                opts.CaFile,
 		InsecureSkipTLSVerify: opts.Insecure,
 	}); err != nil {
-		return "", err
+		return Response{}, err
 	}
-
-	client := action.NewRegistryLogin(env.Config)
-	if err := client.Run(
-		io.Discard, hostname, opts.Username, opts.Password,
+	return Response{}, action.NewRegistryLogin(env.Config).Run(
+		io.Discard, opts.Hostname, opts.Username, opts.Password,
 		action.WithInsecure(opts.Insecure),
 		action.WithPlainHTTPLogin(opts.PlainHTTP),
-	); err != nil {
-		return "", fmt.Errorf("helm registry login: %w", err)
-	}
-
-	resp := Response{Hostname: hostname, Status: "ok"}
-	result, err := bridge.MarshalJSON(resp)
-	if err != nil {
-		return "", err
-	}
-
-	log.Debug("helm registry login completed successfully")
-	return result, nil
+	)
 }
 
-func runLogout(log *slog.Logger, hostname string, opts Options) (string, error) {
-	log.Debug("running helm registry logout")
-
-	env := helmenv.New(opts.ClientOpts)
+// Logout removes the saved credentials for a registry.
+func Logout(_ context.Context, env *helmenv.Env, opts Options) (Response, error) {
 	if err := env.ConnectRegistry(helmenv.RegistryOptions{}); err != nil {
-		return "", err
+		return Response{}, err
 	}
-
-	client := action.NewRegistryLogout(env.Config)
-	if err := client.Run(io.Discard, hostname); err != nil {
-		return "", fmt.Errorf("helm registry logout: %w", err)
-	}
-
-	resp := Response{Hostname: hostname, Status: "ok"}
-	result, err := bridge.MarshalJSON(resp)
-	if err != nil {
-		return "", err
-	}
-
-	log.Debug("helm registry logout completed successfully")
-	return result, nil
+	return Response{}, action.NewRegistryLogout(env.Config).Run(io.Discard, opts.Hostname)
 }

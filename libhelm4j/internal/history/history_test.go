@@ -1,7 +1,6 @@
 package history
 
 import (
-	"encoding/json/v2"
 	"slices"
 	"testing"
 
@@ -26,13 +25,9 @@ func TestRunReturnsLatestRevisionsInOrder(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			result, err := Run("demo", Options{Max: tc.maximum})
+			response, err := Run(t.Context(), helmtest.Env(), Options{Name: "demo", Max: tc.maximum})
 			if err != nil {
 				t.Fatalf("history: %v", err)
-			}
-			var response Response
-			if err := json.Unmarshal([]byte(result), &response); err != nil {
-				t.Fatalf("decode response: %v", err)
 			}
 			var got []int
 			for _, entry := range response.Entries {

@@ -1,17 +1,16 @@
-package bridge
+package rpc
 
 import (
 	"maps"
 	"testing"
 )
 
-func TestParseOptionsPreservesIntegersInUntypedValues(t *testing.T) {
-	type dummy struct {
+func TestDecodePreservesIntegersInUntypedValues(t *testing.T) {
+	var opts struct {
 		Values map[string]any `json:"values"`
 	}
-
-	opts, err := ParseOptions[dummy](
-		`{"values":{"int":10000000,"negative":-3,"float":1.5,"huge":1e30,"text":"7","nested":{"list":[9007199254740993]}}}`)
+	err := decode([]byte(
+		`{"values":{"int":10000000,"negative":-3,"float":1.5,"huge":1e30,"text":"7","nested":{"list":[9007199254740993]}}}`), &opts)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -29,12 +28,12 @@ func TestParseOptionsPreservesIntegersInUntypedValues(t *testing.T) {
 	}
 }
 
-func TestMarshalJSONReplacesInvalidUTF8(t *testing.T) {
-	payload, err := MarshalJSON(map[string]string{"readme": "caf\xe9"})
+func TestEncodeReplacesInvalidUTF8(t *testing.T) {
+	payload, err := encode(map[string]string{"readme": "caf\xe9"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if payload != "{\"readme\":\"caf\ufffd\"}" {
+	if string(payload) != "{\"readme\":\"caf\ufffd\"}" {
 		t.Fatalf("unexpected payload: %s", payload)
 	}
 }

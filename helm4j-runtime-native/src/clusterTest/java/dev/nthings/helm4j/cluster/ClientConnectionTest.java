@@ -9,7 +9,8 @@ import java.util.concurrent.Executors;
 import dev.nthings.helm4j.HelmClient;
 import dev.nthings.helm4j.config.ClusterConnection;
 import dev.nthings.helm4j.config.ReleaseStorage;
-import dev.nthings.helm4j.errors.HelmCommandException;
+import dev.nthings.helm4j.errors.HelmException;
+import dev.nthings.helm4j.errors.HelmException.Reason;
 import dev.nthings.helm4j.release.Release;
 
 import org.junit.jupiter.api.DisplayName;
@@ -70,8 +71,9 @@ class ClientConnectionTest {
 
       var error =
           assertThrows(
-              HelmCommandException.class,
+              HelmException.class,
               () -> helm.releases().list(b -> b.namespace(otherNamespace.name())));
+      assertEquals(Reason.ACCESS_DENIED, error.reason());
       assertTrue(
           error.getMessage().contains("system:serviceaccount:" + account), error::getMessage);
     }

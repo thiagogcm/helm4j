@@ -1,7 +1,6 @@
 package template
 
 import (
-	"encoding/json/v2"
 	"regexp"
 	"strings"
 	"testing"
@@ -46,7 +45,7 @@ func TestRunResolvesReleaseName(t *testing.T) {
 		})
 	}
 
-	if _, err := Run("", chart, Options{}); err == nil {
+	if _, err := Run(t.Context(), helmtest.Env(), Options{Chart: chart}); err == nil {
 		t.Error("expected an error without a release name")
 	}
 }
@@ -54,7 +53,7 @@ func TestRunResolvesReleaseName(t *testing.T) {
 func TestRunRejectsIncompleteChart(t *testing.T) {
 	chart := helmtest.Dependent(t)
 
-	if _, err := Run("demo", chart, Options{}); err == nil || !strings.Contains(err.Error(), "library") {
+	if _, err := Run(t.Context(), helmtest.Env(), Options{Name: "demo", Chart: chart}); err == nil || !strings.Contains(err.Error(), "library") {
 		t.Fatalf("expected an error naming the missing dependency, got %v", err)
 	}
 	render(t, "demo", chart, Options{DependencyUpdate: true})
@@ -65,20 +64,17 @@ func TestRunRejectsLibraryChart(t *testing.T) {
 		"Chart.yaml": "apiVersion: v2\nname: library\nversion: 1.0.0\ntype: library\n",
 	})
 
-	if _, err := Run("demo", chart, Options{}); err == nil || !strings.Contains(err.Error(), "not installable") {
+	if _, err := Run(t.Context(), helmtest.Env(), Options{Name: "demo", Chart: chart}); err == nil || !strings.Contains(err.Error(), "not installable") {
 		t.Fatalf("expected an error for a library chart, got %v", err)
 	}
 }
 
 func render(t *testing.T, releaseName, chart string, opts Options) Response {
 	t.Helper()
-	result, err := Run(releaseName, chart, opts)
+	opts.Name, opts.Chart = releaseName, chart
+	response, err := Run(t.Context(), helmtest.Env(), opts)
 	if err != nil {
 		t.Fatalf("template: %v", err)
-	}
-	var response Response
-	if err := json.Unmarshal([]byte(result), &response); err != nil {
-		t.Fatalf("decode response: %v", err)
 	}
 	return response
 }

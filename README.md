@@ -21,7 +21,6 @@ Requirements:
 - JDK 25
 - Go 1.27 with cgo and a C toolchain
 - `just` 1.58 or newer
-- `ripgrep`
 
 Build the native library and all Java modules:
 
@@ -29,7 +28,7 @@ Build the native library and all Java modules:
 just build
 ```
 
-Run the full Go, native parity, Java, and coverage checks:
+Run the full Go, Java, and coverage checks:
 
 ```bash
 just check
@@ -41,7 +40,7 @@ Run the tests that need a cluster against a local [kind](https://kind.sigs.k8s.i
 just cluster-test <cluster-name>
 ```
 
-Use `just --list` for focused tasks. Regenerating the checked-in FFM bindings also requires `jextract` and `LLVM_HOME`.
+Use `just --list` for focused tasks.
 
 ## Use the client
 
@@ -82,7 +81,7 @@ try (var helm = HelmClient.create()) {
 
 `HelmClient.create()` finds the cluster like the Helm CLI. To choose another cluster, credentials, or release storage, set the [client settings](docs/public-api.md#client-settings).
 
-Each operation also accepts a pre-built request. Failures throw a `HelmException`; use `HelmResult.capture(...)` when a value-or-error result is more convenient.
+Each operation also accepts a pre-built request. Failures throw a `HelmException` with a [reason](docs/public-api.md#failures) that a program can react to.
 
 ## Run the samples
 

@@ -3,27 +3,27 @@
 package upgrade
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strconv"
-	"strings"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart"
 	"helm.sh/helm/v4/pkg/kube"
+	"helm.sh/helm/v4/pkg/release"
 	"helm.sh/helm/v4/pkg/release/common"
 	"helm.sh/helm/v4/pkg/storage/driver"
 
-	"github.com/thiagogcm/libhelm4j/internal/bridge"
 	"github.com/thiagogcm/libhelm4j/internal/helmenv"
-	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 	"github.com/thiagogcm/libhelm4j/internal/releaseutil"
 )
 
 // Options captures the Helm flags relevant to `helm upgrade`.
 type Options struct {
-	helmenv.ClusterOpts
+	Name      string `json:"name"`
+	Chart     string `json:"chart"`
+	Namespace string `json:"namespace,omitempty"`
 
 	// Chart resolution (shared with install, template, show, pull)
 	helmenv.ChartPathOpts
@@ -57,49 +57,28 @@ type Options struct {
 	Labels map[string]string `json:"labels,omitempty"`
 }
 
-// Response is the top-level JSON payload returned across the FFM boundary.
-type Response struct {
-	Release releaseutil.ReleaseInfo `json:"release"`
-}
-
-// Run executes a helm upgrade operation for the given release name and chart
-// reference. It returns the JSON-encoded response string or an error.
-func Run(releaseName, chartRef string, opts Options) (string, error) {
-	log := helmlog.Logger().With(
-		slog.String("operation", "upgrade"),
-		slog.String("releaseName", releaseName),
-		slog.String("chartRef", chartRef),
-	)
-
-	if strings.TrimSpace(releaseName) == "" {
-		return "", errors.New("release name is required")
-	}
-	if strings.TrimSpace(chartRef) == "" {
-		return "", errors.New("chart reference is required")
-	}
-	timeout, err := bridge.ParseTimeout(opts.Timeout)
+// Run upgrades a release. After a failed upgrade, it returns the release that the
+// failure left behind along with the error.
+func Run(ctx context.Context, env *helmenv.Env, opts Options) (*releaseutil.ReleaseInfo, error) {
+	timeout, err := helmenv.ParseTimeout(opts.Timeout)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	if err := bridge.ValidateWaitStrategy(opts.Wait); err != nil {
-		return "", err
-	}
-
-	log.Debug("running helm upgrade")
-
-	env, err := helmenv.NewForChart(opts.ClusterOpts, chartRef, opts.ChartPathOpts)
-	if err != nil {
-		return "", fmt.Errorf("bootstrap helm: %w", err)
+	if err := env.ConnectForChart(ctx, opts.Namespace, opts.Chart, opts.ChartPathOpts); err != nil {
+		return nil, err
 	}
 
 	client := action.NewUpgrade(env.Config)
 	client.Namespace = env.Namespace
 	client.Timeout = timeout
-	applyOptions(client, chartRef, opts)
+	applyOptions(client, opts)
+	if opts.RollbackOnFailure {
+		env.KeepCleanup()
+	}
 
-	ch, err := helmenv.LoadCompleteChart(env, chartRef, opts.ChartPathOpts, opts.DependencyUpdate, client)
+	ch, err := env.LoadCompleteChart(ctx, opts.Chart, opts.ChartPathOpts, opts.DependencyUpdate, client)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
 	vals := opts.Values
@@ -107,72 +86,54 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 		vals = map[string]any{}
 	}
 
-	// When install=true, check release history and fall back to install
-	// if the release does not exist. The Upgrade.Install field in the Helm
-	// SDK is informational only — the actual fallback must be done here,
-	// mirroring what the Helm CLI does in pkg/cmd/upgrade.go.
+	// The Install field of Helm's action is only informational. Its caller has to
+	// install the chart, like the Helm CLI does in pkg/cmd/upgrade.go.
 	if opts.Install {
-		rel, fallbackErr := installFallback(env, client, releaseName, ch, vals, opts)
-		if fallbackErr == nil {
-			// Fallback to install succeeded — return the install result.
-			if rel != nil {
-				return marshalResponse(rel)
-			}
-			// rel == nil means history exists, proceed with normal upgrade.
-		} else {
-			return "", fallbackErr
+		found, err := lookUp(env, opts.Name)
+		if err != nil {
+			return nil, err
+		}
+		if found != current {
+			return releaseutil.MapResult(install(env, client, found == uninstalled, ch, vals, opts))
 		}
 	}
-
-	rel, err := client.Run(releaseName, ch, vals)
-	if err != nil {
-		return "", fmt.Errorf("helm upgrade: %w", err)
-	}
-
-	return marshalResponse(rel)
+	return releaseutil.MapResult(client.Run(opts.Name, ch, vals))
 }
 
-func marshalResponse(rel any) (string, error) {
-	info, err := releaseutil.MapRelease(rel)
-	if err != nil {
-		return "", fmt.Errorf("map release: %w", err)
-	}
+// state tells whether there is a release to upgrade.
+type state int
 
-	resp := Response{Release: info}
-	return bridge.MarshalJSON(resp)
+const (
+	current state = iota
+	missing
+	uninstalled
+)
+
+func lookUp(env *helmenv.Env, name string) (state, error) {
+	revisions, err := releaseutil.History(env.Config, name)
+	switch {
+	case errors.Is(err, driver.ErrReleaseNotFound):
+		return missing, nil
+	case err != nil:
+		return missing, fmt.Errorf("history lookup: %w", err)
+	case len(revisions) > 0 && revisions[len(revisions)-1].Status == common.StatusUninstalled.String():
+		return uninstalled, nil
+	default:
+		return current, nil
+	}
 }
 
-// installFallback checks whether the release already exists. If it does not
-// (or its last revision is uninstalled), it performs an install and returns the
-// resulting release. If the release exists, it returns (nil, nil) to signal the caller
-// should proceed with a normal upgrade.
-func installFallback(env *helmenv.Env, upgradeClient *action.Upgrade, releaseName string, ch chart.Charter, vals map[string]any, opts Options) (any, error) {
-	revisions, err := releaseutil.History(env.Config, releaseName)
-	notFound := errors.Is(err, driver.ErrReleaseNotFound)
-	if err != nil && !notFound {
-		return nil, fmt.Errorf("history lookup: %w", err)
-	}
-	uninstalled := len(revisions) > 0 && revisions[len(revisions)-1].Status == common.StatusUninstalled.String()
-	if !notFound && !uninstalled {
-		// Release exists — caller should proceed with normal upgrade.
-		return nil, nil
-	}
-
+// install installs the chart with the options of an upgrade.
+func install(env *helmenv.Env, upgrade *action.Upgrade, replace bool, ch chart.Charter, vals map[string]any, opts Options) (release.Releaser, error) {
 	if err := helmenv.CheckInstallable(ch); err != nil {
 		return nil, err
 	}
-
-	inst := action.NewInstall(env.Config)
-	mapUpgradeToInstall(inst, upgradeClient, opts)
-	inst.ReleaseName = releaseName
+	client := action.NewInstall(env.Config)
+	mapUpgradeToInstall(client, upgrade, opts)
+	client.ReleaseName = opts.Name
 	// Helm reuses the name of an uninstalled release only for a replacement.
-	inst.Replace = uninstalled
-
-	rel, err := inst.Run(ch, vals)
-	if err != nil {
-		return nil, fmt.Errorf("helm install (via upgrade --install): %w", err)
-	}
-	return rel, nil
+	client.Replace = replace
+	return client.Run(ch, vals)
 }
 
 // mapUpgradeToInstall copies applicable upgrade options to an install action.
@@ -200,8 +161,8 @@ func mapUpgradeToInstall(inst *action.Install, upgrade *action.Upgrade, opts Opt
 	inst.CreateNamespace = opts.CreateNamespace
 }
 
-func applyOptions(client *action.Upgrade, chartRef string, opts Options) {
-	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions, chartRef)
+func applyOptions(client *action.Upgrade, opts Options) {
+	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions, opts.Chart)
 
 	client.Install = opts.Install
 	client.WaitForJobs = opts.WaitForJobs

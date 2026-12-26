@@ -1,12 +1,9 @@
 package dev.nthings.helm4j.runtime.ffm;
 
-import dev.nthings.helm4j.runtime.ffm.internal.FfmHelmBridge;
 import dev.nthings.helm4j.runtime.ffm.internal.NativeHelmEngine;
 import dev.nthings.helm4j.spi.HelmEngine;
 import dev.nthings.helm4j.spi.HelmEngineConfig;
 import dev.nthings.helm4j.spi.HelmEngineProvider;
-
-import tools.jackson.databind.json.JsonMapper;
 
 /** Default {@link HelmEngineProvider}: bridges to {@code libhelm4j.so} through the FFM runtime. */
 public final class FfmHelmEngineProvider implements HelmEngineProvider {
@@ -21,6 +18,6 @@ public final class FfmHelmEngineProvider implements HelmEngineProvider {
 
   @Override
   public HelmEngine create(HelmEngineConfig config) {
-    return new NativeHelmEngine(new FfmHelmBridge(), JsonMapper.shared(), config);
+    return new NativeHelmEngine(config);
   }
 }

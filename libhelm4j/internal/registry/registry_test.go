@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/thiagogcm/libhelm4j/internal/helmtest"
 )
 
 const (
@@ -44,14 +46,14 @@ func TestLoginStoresCredentialsAndLogoutRemovesThem(t *testing.T) {
 	host := newBasicAuthRegistry(t)
 	config := useRegistryConfig(t)
 
-	if _, err := Run("login", host, Options{Username: testUsername, Password: testPassword, PlainHTTP: true}); err != nil {
+	if _, err := Login(t.Context(), helmtest.Env(), Options{Hostname: host, Username: testUsername, Password: testPassword, PlainHTTP: true}); err != nil {
 		t.Fatalf("login: %v", err)
 	}
 	if stored, err := os.ReadFile(config); err != nil || !strings.Contains(string(stored), host) {
 		t.Fatalf("expected credentials for %s in %s, got %q (err=%v)", host, config, stored, err)
 	}
 
-	if _, err := Run("logout", host, Options{}); err != nil {
+	if _, err := Logout(t.Context(), helmtest.Env(), Options{Hostname: host}); err != nil {
 		t.Fatalf("logout: %v", err)
 	}
 	if stored, err := os.ReadFile(config); err != nil || strings.Contains(string(stored), host) {
@@ -64,9 +66,9 @@ func TestLoginTrustsCustomCA(t *testing.T) {
 	t.Cleanup(server.Close)
 	host := strings.TrimPrefix(server.URL, "https://")
 	useRegistryConfig(t)
-	opts := Options{Username: testUsername, Password: testPassword}
+	opts := Options{Hostname: host, Username: testUsername, Password: testPassword}
 
-	if _, err := Run("login", host, opts); err == nil {
+	if _, err := Login(t.Context(), helmtest.Env(), opts); err == nil {
 		t.Fatal("expected the self-signed certificate to be rejected")
 	}
 
@@ -75,7 +77,7 @@ func TestLoginTrustsCustomCA(t *testing.T) {
 	if err := os.WriteFile(opts.CaFile, ca, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Run("login", host, opts); err != nil {
+	if _, err := Login(t.Context(), helmtest.Env(), opts); err != nil {
 		t.Fatalf("login with custom CA: %v", err)
 	}
 }
@@ -83,8 +85,8 @@ func TestLoginTrustsCustomCA(t *testing.T) {
 func TestLoginReportsUnreadableCA(t *testing.T) {
 	useRegistryConfig(t)
 
-	opts := Options{Username: testUsername, Password: testPassword, CaFile: filepath.Join(t.TempDir(), "missing.pem")}
-	if _, err := Run("login", "localhost:1", opts); !errors.Is(err, fs.ErrNotExist) {
+	opts := Options{Hostname: "localhost:1", Username: testUsername, Password: testPassword, CaFile: filepath.Join(t.TempDir(), "missing.pem")}
+	if _, err := Login(t.Context(), helmtest.Env(), opts); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("expected a missing file error, got %v", err)
 	}
 }

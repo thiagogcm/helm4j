@@ -1,27 +1,22 @@
-// Package dependency implements `helm dependency` — managing chart dependencies.
-// Supported modes: list, build, update.
+// Package dependency implements `helm dependency`, which manages the charts that
+// a chart depends on.
 package dependency
 
 import (
-	"bytes"
-	"fmt"
-	"log/slog"
+	"context"
+	"strings"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/downloader"
 	"helm.sh/helm/v4/pkg/getter"
 
-	"github.com/thiagogcm/libhelm4j/internal/bridge"
 	"github.com/thiagogcm/libhelm4j/internal/helmenv"
-	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 )
 
 // Options captures the Helm flags relevant to `helm dependency`.
 type Options struct {
-	helmenv.ClientOpts
+	Path string `json:"path"`
 
-	// Mode selects the sub-operation: "list" (default), "build", or "update".
-	Mode                  string `json:"mode,omitempty"`
 	SkipRefresh           bool   `json:"skipRefresh,omitempty"`
 	Verify                bool   `json:"verify,omitempty"`
 	Keyring               string `json:"keyring,omitempty"`
@@ -38,77 +33,30 @@ type Options struct {
 	PassCredentialsAll bool `json:"passCredentialsAll,omitempty"`
 }
 
-// Response is the top-level JSON payload returned across the FFM boundary.
+// Response holds the text that Helm prints.
 type Response struct {
 	Output string `json:"output"`
 }
 
-// Run executes a helm dependency operation for the given chart path.
-// The mode is read from opts.Mode; when empty, "list" is assumed.
-func Run(chartPath string, opts Options) (string, error) {
-	mode := opts.Mode
-	if mode == "" {
-		mode = "list"
-	}
-
-	log := helmlog.Logger().With(
-		slog.String("operation", "dependency"),
-		slog.String("mode", mode),
-		slog.String("chartPath", chartPath),
-	)
-
-	if chartPath == "" {
-		return "", fmt.Errorf("chart path is required")
-	}
-
-	switch mode {
-	case "list":
-		return runList(chartPath, opts, log)
-	case "build":
-		return runBuildOrUpdate(chartPath, opts, false, log)
-	case "update":
-		return runBuildOrUpdate(chartPath, opts, true, log)
-	default:
-		return "", fmt.Errorf("unsupported dependency mode: %s", mode)
-	}
+// List describes the dependencies that a chart declares.
+func List(_ context.Context, _ *helmenv.Env, opts Options) (Response, error) {
+	var output strings.Builder
+	err := action.NewDependency().List(opts.Path, &output)
+	return Response{Output: output.String()}, err
 }
 
-func runList(chartPath string, opts Options, log *slog.Logger) (string, error) {
-	log.Debug("running helm dependency list")
-
-	client := action.NewDependency()
-	client.SkipRefresh = opts.SkipRefresh
-	client.Verify = opts.Verify
-	client.Keyring = opts.Keyring
-	client.PlainHTTP = opts.PlainHTTP
-	client.InsecureSkipTLSVerify = opts.InsecureSkipTLSVerify
-	client.CertFile = opts.CertFile
-	client.KeyFile = opts.KeyFile
-	client.CaFile = opts.CaFile
-
-	var buf bytes.Buffer
-	if err := client.List(chartPath, &buf); err != nil {
-		return "", fmt.Errorf("helm dependency list: %w", err)
-	}
-
-	resp := Response{Output: buf.String()}
-	result, err := bridge.MarshalJSON(resp)
-	if err != nil {
-		return "", err
-	}
-
-	log.Debug("helm dependency list completed successfully")
-	return result, nil
+// Build downloads the dependencies that the lock file of a chart names.
+func Build(_ context.Context, env *helmenv.Env, opts Options) (Response, error) {
+	return download(env, opts, (*downloader.Manager).Build)
 }
 
-func runBuildOrUpdate(chartPath string, opts Options, update bool, log *slog.Logger) (string, error) {
-	op := "build"
-	if update {
-		op = "update"
-	}
-	log.Debug("running helm dependency " + op)
+// Update downloads the newest dependencies that a chart allows, and writes its
+// lock file.
+func Update(_ context.Context, env *helmenv.Env, opts Options) (Response, error) {
+	return download(env, opts, (*downloader.Manager).Update)
+}
 
-	env := helmenv.New(opts.ClientOpts)
+func download(env *helmenv.Env, opts Options, run func(*downloader.Manager) error) (Response, error) {
 	if err := env.ConnectRegistry(helmenv.RegistryOptions{
 		CertFile:              opts.CertFile,
 		KeyFile:               opts.KeyFile,
@@ -119,13 +67,13 @@ func runBuildOrUpdate(chartPath string, opts Options, update bool, log *slog.Log
 		Password:              opts.Password,
 		PassCredentialsAll:    opts.PassCredentialsAll,
 	}); err != nil {
-		return "", err
+		return Response{}, err
 	}
 
-	var buf bytes.Buffer
-	man := &downloader.Manager{
-		Out:              &buf,
-		ChartPath:        chartPath,
+	var output strings.Builder
+	manager := &downloader.Manager{
+		Out:              &output,
+		ChartPath:        opts.Path,
 		Keyring:          opts.Keyring,
 		SkipUpdate:       opts.SkipRefresh,
 		Getters:          getter.Getters(),
@@ -135,26 +83,10 @@ func runBuildOrUpdate(chartPath string, opts Options, update bool, log *slog.Log
 		ContentCache:     env.Settings.ContentCache,
 		Debug:            env.Settings.Debug,
 	}
-
 	if opts.Verify {
-		man.Verify = downloader.VerifyAlways
-		man.Keyring = helmenv.VerificationKeyring(opts.Keyring)
+		manager.Verify = downloader.VerifyAlways
+		manager.Keyring = helmenv.VerificationKeyring(opts.Keyring)
 	}
-
-	run := man.Build
-	if update {
-		run = man.Update
-	}
-	if err := run(); err != nil {
-		return "", fmt.Errorf("helm dependency %s: %w", op, err)
-	}
-
-	resp := Response{Output: buf.String()}
-	result, err := bridge.MarshalJSON(resp)
-	if err != nil {
-		return "", err
-	}
-
-	log.Debug("helm dependency " + op + " completed successfully")
-	return result, nil
+	err := run(manager)
+	return Response{Output: output.String()}, err
 }

@@ -3,24 +3,20 @@
 package rollback
 
 import (
-	"errors"
-	"fmt"
-	"log/slog"
+	"context"
 	"strconv"
-	"strings"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/kube"
 
-	"github.com/thiagogcm/libhelm4j/internal/bridge"
 	"github.com/thiagogcm/libhelm4j/internal/helmenv"
-	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 	"github.com/thiagogcm/libhelm4j/internal/releaseutil"
 )
 
 // Options captures the Helm flags relevant to `helm rollback`.
 type Options struct {
-	helmenv.ClusterOpts
+	Name      string `json:"name"`
+	Namespace string `json:"namespace,omitempty"`
 
 	Revision        int    `json:"revision,omitempty"`
 	Description     string `json:"description,omitempty"`
@@ -36,37 +32,15 @@ type Options struct {
 	MaxHistory      int    `json:"maxHistory,omitempty"`
 }
 
-// Response is the top-level JSON payload returned across the FFM boundary; the
-// Java RollbackPayload reads {releaseName, revision} at the root.
-type Response struct {
-	ReleaseName string `json:"releaseName"`
-	Revision    int    `json:"revision"`
-}
-
-// Run executes a helm rollback operation for the given release name.
-func Run(releaseName string, opts Options) (string, error) {
-	log := helmlog.Logger().With(
-		slog.String("operation", "rollback"),
-		slog.String("releaseName", releaseName),
-	)
-
-	if strings.TrimSpace(releaseName) == "" {
-		return "", errors.New("release name is required")
-	}
-
-	timeout, err := bridge.ParseTimeout(opts.Timeout)
+// Run rolls a release back and returns the revision that this created.
+func Run(ctx context.Context, env *helmenv.Env, opts Options) (*releaseutil.ReleaseInfo, error) {
+	timeout, err := helmenv.ParseTimeout(opts.Timeout)
 	if err != nil {
-		return "", err
-	}
-	if err := bridge.ValidateWaitStrategy(opts.Wait); err != nil {
-		return "", err
+		return nil, err
 	}
 
-	log.Debug("running helm rollback")
-
-	env, err := helmenv.NewForCluster(opts.ClusterOpts)
-	if err != nil {
-		return "", fmt.Errorf("bootstrap helm: %w", err)
+	if err := env.Connect(ctx, opts.Namespace); err != nil {
+		return nil, err
 	}
 
 	client := action.NewRollback(env.Config)
@@ -90,32 +64,8 @@ func Run(releaseName string, opts Options) (string, error) {
 	}
 	client.Timeout = timeout
 
-	err = client.Run(releaseName)
-	if err != nil {
-		return "", fmt.Errorf("helm rollback: %w", err)
+	if err := client.Run(opts.Name); err != nil {
+		return nil, err
 	}
-
-	// Fetch the resulting release state so we can return full ReleaseInfo.
-	statusClient := action.NewStatus(env.Config)
-	rel, err := statusClient.Run(releaseName)
-	if err != nil {
-		return "", fmt.Errorf("helm status after rollback: %w", err)
-	}
-
-	info, err := releaseutil.MapRelease(rel)
-	if err != nil {
-		return "", fmt.Errorf("map release: %w", err)
-	}
-
-	resp := Response{
-		ReleaseName: info.Name,
-		Revision:    info.Revision,
-	}
-	result, err := bridge.MarshalJSON(resp)
-	if err != nil {
-		return "", err
-	}
-
-	log.Debug("helm rollback completed successfully")
-	return result, nil
+	return releaseutil.MapResult(action.NewStatus(env.Config).Run(opts.Name))
 }

@@ -1,10 +1,9 @@
 package dev.nthings.helm4j.runtime.ffm.internal;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
-import dev.nthings.helm4j.errors.HelmConfigurationException;
 import dev.nthings.helm4j.model.ListResult;
 import dev.nthings.helm4j.release.GetAllResult;
 import dev.nthings.helm4j.release.GetHooksResult;
@@ -15,6 +14,7 @@ import dev.nthings.helm4j.release.GetNotesResult;
 import dev.nthings.helm4j.release.GetRelease;
 import dev.nthings.helm4j.release.GetValuesResult;
 import dev.nthings.helm4j.release.HistoryEntry;
+import dev.nthings.helm4j.release.HookInfo;
 import dev.nthings.helm4j.release.InstallRelease;
 import dev.nthings.helm4j.release.ListReleases;
 import dev.nthings.helm4j.release.Release;
@@ -31,265 +31,117 @@ import dev.nthings.helm4j.release.UninstallReport;
 import dev.nthings.helm4j.release.UpgradeRelease;
 import dev.nthings.helm4j.spi.ReleaseGateway;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.jspecify.annotations.Nullable;
 
-import tools.jackson.databind.JsonNode;
-
-import static dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport.listOrEmpty;
-import static dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport.mapHooks;
-import static dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport.mapOrEmpty;
-import static dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport.mapReleasePayload;
-import static dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport.parseTimestamp;
-import static dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport.requireResponse;
-import static dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport.textOrEmpty;
-import static dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport.utf8;
-
-/** Release lifecycle and inspection operations backed by the JSON bridge. */
-final class NativeReleaseGateway implements ReleaseGateway {
-
-  private static final Logger log = LoggerFactory.getLogger(NativeReleaseGateway.class);
-
-  private final NativeGatewaySupport support;
-
-  NativeReleaseGateway(NativeGatewaySupport support) {
-    this.support = Objects.requireNonNull(support, "support");
-  }
+/** Manages releases and reads them. */
+record NativeReleaseGateway(HelmCalls calls) implements ReleaseGateway {
 
   @Override
   public Release install(InstallRelease request) {
-    Objects.requireNonNull(request, "request");
-    log.debug(
-        "Installing release: name={}, chart={}",
-        request.releaseName(),
-        request.chart().asReference());
-    var root =
-        support.invokeRootOrThrow(
-            "install",
-            bridge ->
-                bridge.install(
-                    utf8(request.releaseName()),
-                    utf8(request.chart().asReference()),
-                    support.toJsonBytes(NativeOptions.install(request), "install")));
-
-    var response =
-        requireResponse(support.convert(root, ReleasePayload.class, "install"), "install", "data");
-    return mapReleasePayload(requireResponse(response.release(), "install", "release"), "install");
+    return calls
+        .call("release.install", NativeOptions.install(request), NativeReleasePayload.class)
+        .toRelease();
   }
 
   @Override
   public Release upgrade(UpgradeRelease request) {
-    Objects.requireNonNull(request, "request");
-    log.debug(
-        "Upgrading release: name={}, chart={}",
-        request.releaseName(),
-        request.chart().asReference());
-    var root =
-        support.invokeRootOrThrow(
-            "upgrade",
-            bridge ->
-                bridge.upgrade(
-                    utf8(request.releaseName()),
-                    utf8(request.chart().asReference()),
-                    support.toJsonBytes(NativeOptions.upgrade(request), "upgrade")));
-
-    var response =
-        requireResponse(support.convert(root, ReleasePayload.class, "upgrade"), "upgrade", "data");
-    return mapReleasePayload(requireResponse(response.release(), "upgrade", "release"), "upgrade");
+    return calls
+        .call("release.upgrade", NativeOptions.upgrade(request), NativeReleasePayload.class)
+        .toRelease();
   }
 
   @Override
   public UninstallReport uninstall(UninstallRelease request) {
-    Objects.requireNonNull(request, "request");
-
-    log.debug("Uninstalling release: name={}", request.releaseName());
-    var root =
-        support.invokeRootOrThrow(
-            "uninstall",
-            bridge ->
-                bridge.uninstall(
-                    utf8(request.releaseName()),
-                    support.toJsonBytes(NativeOptions.uninstall(request), "uninstall")));
-
     var response =
-        requireResponse(
-            support.convert(root, UninstallPayload.class, "uninstall"), "uninstall", "data");
-    var release =
-        response.release() != null ? mapReleasePayload(response.release(), "uninstall") : null;
+        calls.call("release.uninstall", NativeOptions.uninstall(request), UninstallPayload.class);
+    var release = response.release() == null ? null : response.release().toRelease();
     return new UninstallReport(release, response.info());
   }
 
   @Override
   public Release status(StatusRelease request) {
-    Objects.requireNonNull(request, "request");
-
-    log.debug("Getting status: name={}", request.releaseName());
-    var root =
-        support.invokeRootOrThrow(
-            "status",
-            bridge ->
-                bridge.status(
-                    utf8(request.releaseName()),
-                    support.toJsonBytes(NativeOptions.status(request), "status")));
-
-    var response =
-        requireResponse(support.convert(root, ReleasePayload.class, "status"), "status", "data");
-    return mapReleasePayload(requireResponse(response.release(), "status", "release"), "status");
+    return calls
+        .call("release.status", NativeOptions.status(request), NativeReleasePayload.class)
+        .toRelease();
   }
 
   @Override
   public RollbackReport rollback(RollbackRelease request) {
-    Objects.requireNonNull(request, "request");
-
-    log.debug("Rolling back release: name={}", request.releaseName());
-    var root =
-        support.invokeRootOrThrow(
-            "rollback",
-            bridge ->
-                bridge.rollback(
-                    utf8(request.releaseName()),
-                    support.toJsonBytes(NativeOptions.rollback(request), "rollback")));
-
-    var response =
-        requireResponse(
-            support.convert(root, RollbackPayload.class, "rollback"), "rollback", "data");
-    return new RollbackReport(response.releaseName(), response.revision());
+    var release =
+        calls.call("release.rollback", NativeOptions.rollback(request), NativeReleasePayload.class);
+    return new RollbackReport(release.name(), release.revision());
   }
 
   @Override
   public ListResult<HistoryEntry> history(ReleaseHistory request) {
-    Objects.requireNonNull(request, "request");
-
-    log.debug("Getting history: name={}", request.releaseName());
-    var root =
-        support.invokeRootOrThrow(
-            "history",
-            bridge ->
-                bridge.history(
-                    utf8(request.releaseName()),
-                    support.toJsonBytes(NativeOptions.history(request), "history")));
-
-    var response = support.convert(root, HistoryPayload.class, "history");
-    var entries =
-        listOrEmpty(response == null ? null : response.entries()).stream()
-            .map(e ->
+    var response =
+        calls.call("release.history", NativeOptions.history(request), HistoryPayload.class);
+    return ListResult.of(
+        response.entries().stream()
+            .map(entry ->
                 new HistoryEntry(
-                    e.revision(),
-                    parseTimestamp(e.updated(), "history", "updated"),
-                    ReleaseStatus.fromWireValue(e.status()),
-                    e.chart(),
-                    e.chartVersion(),
-                    e.appVersion(),
-                    e.description()))
-            .toList();
-    return ListResult.of(entries);
+                    entry.revision(),
+                    entry.updated(),
+                    ReleaseStatus.fromWireValue(entry.status()),
+                    entry.chart(),
+                    entry.chartVersion(),
+                    entry.appVersion(),
+                    entry.description()))
+            .toList());
   }
 
   @Override
   public ListResult<Release> list(ListReleases request) {
-    Objects.requireNonNull(request, "request");
-
-    log.debug(
-        "Listing releases: namespace={}, allNamespaces={}",
-        request.namespace(),
-        request.allNamespaces());
-    var root =
-        support.invokeRootOrThrow(
-            "list",
-            bridge -> bridge.list(support.toJsonBytes(NativeOptions.list(request), "list")));
-
-    var response = support.convert(root, ListPayload.class, "list");
-    var releases =
-        listOrEmpty(response == null ? null : response.releases()).stream()
-            .map(release -> mapReleasePayload(release, "list"))
-            .toList();
-    return ListResult.of(releases);
+    var response = calls.call("release.list", NativeOptions.list(request), ListPayload.class);
+    return ListResult.of(
+        response.releases().stream().map(NativeReleasePayload::toRelease).toList());
   }
 
   @Override
   public TestResult test(TestRelease request) {
-    Objects.requireNonNull(request, "request");
-    if (request.releaseName() == null) {
-      throw new HelmConfigurationException("Test requires release name");
-    }
-
-    log.debug("Testing release: name={}", request.releaseName());
-    var root =
-        support.invokeRootOrThrow(
-            "test",
-            bridge ->
-                bridge.test(
-                    utf8(request.releaseName()),
-                    support.toJsonBytes(NativeOptions.test(request), "test")));
-
-    var response =
-        requireResponse(support.convert(root, TestPayload.class, "test"), "test", "data");
-    var release = requireResponse(response.release(), "test", "release");
+    var response = calls.call("release.test", NativeOptions.test(request), TestPayload.class);
     var results =
-        listOrEmpty(response.results()).stream()
-            .map(r -> new TestHookResult(r.name(), r.status()))
+        response.results().stream()
+            .map(result -> new TestHookResult(result.name(), result.status()))
             .toList();
-    return new TestResult(mapReleasePayload(release, "test"), results);
+    return new TestResult(response.release().toRelease(), results);
   }
 
   @Override
   public GetAllResult getAll(GetRelease request) {
-    Objects.requireNonNull(request, "request");
-    var response =
-        requireResponse(
-            support.convert(runGetRoot(GetMode.ALL, request), GetAllPayload.class, "get all"),
-            "get all",
-            "data");
+    var response = get(GetMode.ALL, request, GetAllPayload.class);
     return new GetAllResult(
-        mapReleasePayload(requireResponse(response.release(), "get all", "release"), "get all"),
-        mapOrEmpty(response.values()),
-        textOrEmpty(response.manifest()),
-        mapHooks(response.hooks()),
-        textOrEmpty(response.notes()));
+        response.release().toRelease(),
+        response.values(),
+        response.manifest(),
+        hooks(response.hooks()),
+        response.notes());
   }
 
   @Override
   public GetValuesResult getValues(GetRelease request) {
-    Objects.requireNonNull(request, "request");
-    var response =
-        support.convert(runGetRoot(GetMode.VALUES, request), GetValuesPayload.class, "get values");
-    return new GetValuesResult(mapOrEmpty(response == null ? null : response.values()));
+    return new GetValuesResult(get(GetMode.VALUES, request, GetValuesPayload.class).values());
   }
 
   @Override
   public GetManifestResult getManifest(GetRelease request) {
-    Objects.requireNonNull(request, "request");
-    var response =
-        support.convert(
-            runGetRoot(GetMode.MANIFEST, request), GetManifestPayload.class, "get manifest");
-    return new GetManifestResult(textOrEmpty(response == null ? null : response.manifest()));
+    return new GetManifestResult(
+        get(GetMode.MANIFEST, request, GetManifestPayload.class).manifest());
   }
 
   @Override
   public GetHooksResult getHooks(GetRelease request) {
-    Objects.requireNonNull(request, "request");
-    var response =
-        support.convert(runGetRoot(GetMode.HOOKS, request), GetHooksPayload.class, "get hooks");
-    return new GetHooksResult(mapHooks(response == null ? null : response.hooks()));
+    return new GetHooksResult(hooks(get(GetMode.HOOKS, request, GetHooksPayload.class).hooks()));
   }
 
   @Override
   public GetNotesResult getNotes(GetRelease request) {
-    Objects.requireNonNull(request, "request");
-    var response =
-        support.convert(runGetRoot(GetMode.NOTES, request), GetNotesPayload.class, "get notes");
-    return new GetNotesResult(textOrEmpty(response == null ? null : response.notes()));
+    return new GetNotesResult(get(GetMode.NOTES, request, GetNotesPayload.class).notes());
   }
 
   @Override
   public GetMetadataResult getMetadata(GetRelease request) {
-    Objects.requireNonNull(request, "request");
-    var response =
-        requireResponse(
-            support.convert(
-                runGetRoot(GetMode.METADATA, request), GetMetadataPayload.class, "get metadata"),
-            "get metadata",
-            "data");
+    var response = get(GetMode.METADATA, request, GetMetadataPayload.class);
     return new GetMetadataResult(
         response.name(),
         response.namespace(),
@@ -298,32 +150,24 @@ final class NativeReleaseGateway implements ReleaseGateway {
         response.chart(),
         response.chartVersion(),
         response.appVersion(),
-        parseTimestamp(response.deployedAt(), "get metadata", "deployedAt"));
+        response.deployedAt());
   }
 
-  private JsonNode runGetRoot(GetMode mode, GetRelease request) {
-    var operation = "get " + mode.wireValue();
-    log.debug("Get operation: mode={}, release={}", mode.wireValue(), request.releaseName());
-    return support.invokeRootOrThrow(
-        operation,
-        bridge ->
-            bridge.get(
-                utf8(mode.wireValue()),
-                utf8(request.releaseName()),
-                support.toJsonBytes(NativeOptions.get(request), operation)));
+  private <T> T get(GetMode mode, GetRelease request, Class<T> type) {
+    return calls.call("release.get", NativeOptions.get(mode, request), type);
   }
 
-  private record ReleasePayload(NativeReleasePayload release) {}
+  private static List<HookInfo> hooks(List<HookPayload> hooks) {
+    return hooks.stream().map(HookPayload::toHook).toList();
+  }
 
-  private record UninstallPayload(NativeReleasePayload release, String info) {}
-
-  private record RollbackPayload(String releaseName, int revision) {}
+  private record UninstallPayload(@Nullable NativeReleasePayload release, String info) {}
 
   private record HistoryPayload(List<HistoryEntryPayload> entries) {}
 
   private record HistoryEntryPayload(
       int revision,
-      String updated,
+      @Nullable Instant updated,
       String status,
       String chart,
       String chartVersion,
@@ -332,12 +176,12 @@ final class NativeReleaseGateway implements ReleaseGateway {
 
   private record GetAllPayload(
       NativeReleasePayload release,
-      Map<String, Object> values,
+      Map<String, @Nullable Object> values,
       String manifest,
       List<HookPayload> hooks,
       String notes) {}
 
-  private record GetValuesPayload(Map<String, Object> values) {}
+  private record GetValuesPayload(Map<String, @Nullable Object> values) {}
 
   private record GetManifestPayload(String manifest) {}
 
@@ -353,7 +197,7 @@ final class NativeReleaseGateway implements ReleaseGateway {
       String chart,
       String chartVersion,
       String appVersion,
-      String deployedAt) {}
+      @Nullable Instant deployedAt) {}
 
   private record ListPayload(List<NativeReleasePayload> releases) {}
 

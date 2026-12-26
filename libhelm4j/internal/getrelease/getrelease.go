@@ -1,26 +1,24 @@
 // Package getrelease implements `helm get` — retrieving information about
-// a named release. It dispatches to the appropriate Helm SDK action based
-// on the requested mode (all, values, manifest, hooks, notes, metadata).
+// a named release.
 package getrelease
 
 import (
-	"errors"
+	"context"
 	"fmt"
-	"log/slog"
-	"strings"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/release"
 
-	"github.com/thiagogcm/libhelm4j/internal/bridge"
 	"github.com/thiagogcm/libhelm4j/internal/helmenv"
-	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 	"github.com/thiagogcm/libhelm4j/internal/releaseutil"
 )
 
 // Options captures the Helm flags relevant to `helm get`.
 type Options struct {
-	helmenv.ClusterOpts
+	// Mode is "all", "values", "manifest", "hooks", "notes", or "metadata".
+	Mode      string `json:"mode"`
+	Name      string `json:"name"`
+	Namespace string `json:"namespace,omitempty"`
 
 	Revision  int  `json:"revision,omitempty"`
 	AllValues bool `json:"allValues,omitempty"`
@@ -47,163 +45,98 @@ type MetadataEntry struct {
 	DeployedAt   string `json:"deployedAt"`
 }
 
-// Response is the top-level JSON payload returned across the FFM boundary.
-// Fields are populated based on the requested mode. The "metadata" mode uses a
-// separate inline shape (see getMetadata) that flattens MetadataEntry at root.
+// Response holds the parts of a release that the mode selects. The metadata is
+// at the root.
 type Response struct {
-	Mode     string                   `json:"mode"`
+	*MetadataEntry
 	Release  *releaseutil.ReleaseInfo `json:"release,omitempty"`
-	Values   map[string]any           `json:"values,omitempty"`
-	Manifest string                   `json:"manifest,omitempty"`
-	Hooks    []HookEntry              `json:"hooks,omitempty"`
-	Notes    string                   `json:"notes,omitempty"`
+	Values   map[string]any           `json:"values"`
+	Manifest string                   `json:"manifest"`
+	Hooks    []HookEntry              `json:"hooks"`
+	Notes    string                   `json:"notes"`
 }
 
-// Run executes a helm get operation for the given mode and release name.
-func Run(mode, releaseName string, opts Options) (string, error) {
-	log := helmlog.Logger().With(
-		slog.String("operation", "get"),
-		slog.String("mode", mode),
-		slog.String("releaseName", releaseName),
-	)
-
-	if strings.TrimSpace(releaseName) == "" {
-		return "", errors.New("release name is required")
+// Run returns the parts of a release that opts.Mode selects.
+func Run(ctx context.Context, env *helmenv.Env, opts Options) (Response, error) {
+	if err := env.Connect(ctx, opts.Namespace); err != nil {
+		return Response{}, err
 	}
-
-	log.Debug("running helm get")
-
-	env, err := helmenv.NewForCluster(opts.ClusterOpts)
-	if err != nil {
-		return "", fmt.Errorf("bootstrap helm: %w", err)
-	}
-
-	switch strings.ToLower(strings.TrimSpace(mode)) {
+	switch opts.Mode {
 	case "all":
-		return getAll(env, releaseName, opts)
+		return getAll(env, opts)
 	case "values":
-		return getValues(env, releaseName, opts)
-	case "manifest":
-		return getManifest(env, releaseName, opts)
-	case "hooks":
-		return getHooks(env, releaseName, opts)
-	case "notes":
-		return getNotes(env, releaseName, opts)
+		values, err := fetchValues(env, opts, opts.Revision)
+		return Response{Values: values}, err
 	case "metadata":
-		return getMetadata(env, releaseName, opts)
-	case "":
-		return "", errors.New("get mode is required")
+		return getMetadata(env, opts)
+	}
+
+	_, accessor, err := fetch(env, opts)
+	if err != nil {
+		return Response{}, err
+	}
+	switch opts.Mode {
+	case "manifest":
+		return Response{Manifest: accessor.Manifest()}, nil
+	case "hooks":
+		return Response{Hooks: mapHooks(accessor.Hooks())}, nil
+	case "notes":
+		return Response{Notes: accessor.Notes()}, nil
 	default:
-		return "", fmt.Errorf("unsupported get mode: %s", mode)
+		return Response{}, fmt.Errorf("unsupported get mode: %q", opts.Mode)
 	}
 }
 
-// fetchAccessor creates a NewGet action, executes it, and returns both the
-// raw release and its Accessor.
-func fetchAccessor(env *helmenv.Env, releaseName string, opts Options, mode string) (release.Releaser, release.Accessor, error) {
+func fetch(env *helmenv.Env, opts Options) (release.Releaser, release.Accessor, error) {
 	client := action.NewGet(env.Config)
 	client.Version = opts.Revision
-
-	rel, err := client.Run(releaseName)
+	rel, err := client.Run(opts.Name)
 	if err != nil {
-		return nil, nil, fmt.Errorf("helm get %s: %w", mode, err)
+		return nil, nil, err
 	}
-
-	acc, err := release.NewAccessor(rel)
-	if err != nil {
-		return nil, nil, fmt.Errorf("create accessor: %w", err)
-	}
-
-	return rel, acc, nil
+	accessor, err := release.NewAccessor(rel)
+	return rel, accessor, err
 }
 
-func getAll(env *helmenv.Env, releaseName string, opts Options) (string, error) {
-	rel, acc, err := fetchAccessor(env, releaseName, opts, "all")
+func getAll(env *helmenv.Env, opts Options) (Response, error) {
+	rel, accessor, err := fetch(env, opts)
 	if err != nil {
-		return "", err
+		return Response{}, err
 	}
-
 	info, err := releaseutil.MapRelease(rel)
 	if err != nil {
-		return "", fmt.Errorf("map release: %w", err)
+		return Response{}, fmt.Errorf("map release: %w", err)
 	}
-
-	values, err := fetchValues(env, releaseName, info.Revision, opts.AllValues)
+	values, err := fetchValues(env, opts, info.Revision)
 	if err != nil {
-		return "", fmt.Errorf("helm get all: %w", err)
+		return Response{}, err
 	}
-
-	resp := Response{
-		Mode:     "all",
+	return Response{
 		Release:  &info,
 		Values:   values,
-		Manifest: acc.Manifest(),
-		Notes:    acc.Notes(),
-		Hooks:    mapHooks(acc.Hooks()),
-	}
-
-	return bridge.MarshalJSON(resp)
+		Manifest: accessor.Manifest(),
+		Notes:    accessor.Notes(),
+		Hooks:    mapHooks(accessor.Hooks()),
+	}, nil
 }
 
 // fetchValues returns the values that the user supplied for a revision, merged
-// into the chart's defaults if all is true.
-func fetchValues(env *helmenv.Env, releaseName string, revision int, all bool) (map[string]any, error) {
+// into the chart's defaults if opts asks for all of them.
+func fetchValues(env *helmenv.Env, opts Options, revision int) (map[string]any, error) {
 	client := action.NewGetValues(env.Config)
 	client.Version = revision
-	client.AllValues = all
-	return client.Run(releaseName)
+	client.AllValues = opts.AllValues
+	return client.Run(opts.Name)
 }
 
-func getValues(env *helmenv.Env, releaseName string, opts Options) (string, error) {
-	vals, err := fetchValues(env, releaseName, opts.Revision, opts.AllValues)
-	if err != nil {
-		return "", fmt.Errorf("helm get values: %w", err)
-	}
-
-	resp := Response{Mode: "values", Values: vals}
-	return bridge.MarshalJSON(resp)
-}
-
-func getManifest(env *helmenv.Env, releaseName string, opts Options) (string, error) {
-	_, acc, err := fetchAccessor(env, releaseName, opts, "manifest")
-	if err != nil {
-		return "", err
-	}
-
-	resp := Response{Mode: "manifest", Manifest: acc.Manifest()}
-	return bridge.MarshalJSON(resp)
-}
-
-func getHooks(env *helmenv.Env, releaseName string, opts Options) (string, error) {
-	_, acc, err := fetchAccessor(env, releaseName, opts, "hooks")
-	if err != nil {
-		return "", err
-	}
-
-	resp := Response{Mode: "hooks", Hooks: mapHooks(acc.Hooks())}
-	return bridge.MarshalJSON(resp)
-}
-
-func getNotes(env *helmenv.Env, releaseName string, opts Options) (string, error) {
-	_, acc, err := fetchAccessor(env, releaseName, opts, "notes")
-	if err != nil {
-		return "", err
-	}
-
-	resp := Response{Mode: "notes", Notes: acc.Notes()}
-	return bridge.MarshalJSON(resp)
-}
-
-func getMetadata(env *helmenv.Env, releaseName string, opts Options) (string, error) {
+func getMetadata(env *helmenv.Env, opts Options) (Response, error) {
 	client := action.NewGetMetadata(env.Config)
 	client.Version = opts.Revision
-
-	meta, err := client.Run(releaseName)
+	meta, err := client.Run(opts.Name)
 	if err != nil {
-		return "", fmt.Errorf("helm get metadata: %w", err)
+		return Response{}, err
 	}
-
-	entry := MetadataEntry{
+	return Response{MetadataEntry: &MetadataEntry{
 		Name:         meta.Name,
 		Namespace:    meta.Namespace,
 		Revision:     meta.Revision,
@@ -212,15 +145,7 @@ func getMetadata(env *helmenv.Env, releaseName string, opts Options) (string, er
 		ChartVersion: meta.Version,
 		AppVersion:   meta.AppVersion,
 		DeployedAt:   meta.DeployedAt,
-	}
-
-	// Flatten metadata at root so the Java GetMetadataPayload reads fields at the
-	// top level, like every other get mode (values, manifest, hooks, notes).
-	resp := struct {
-		Mode string `json:"mode"`
-		MetadataEntry
-	}{Mode: "metadata", MetadataEntry: entry}
-	return bridge.MarshalJSON(resp)
+	}}, nil
 }
 
 // mapHooks converts the accessor's hook slice into the serialisable HookEntry

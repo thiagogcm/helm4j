@@ -1,7 +1,6 @@
 package install
 
 import (
-	"encoding/json/v2"
 	"regexp"
 	"testing"
 
@@ -19,17 +18,14 @@ func TestRunDerivesReleaseName(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
+			tc.opts.Chart = chart
 			tc.opts.DryRun = "client"
 			tc.opts.Wait = "hookOnly"
-			result, err := Run("", chart, tc.opts)
+			rel, err := Run(t.Context(), helmtest.Env(), tc.opts)
 			if err != nil {
 				t.Fatalf("install: %v", err)
 			}
-			var response Response
-			if err := json.Unmarshal([]byte(result), &response); err != nil {
-				t.Fatalf("decode response: %v", err)
-			}
-			if got := response.Release.Name; !regexp.MustCompile(tc.want).MatchString(got) {
+			if got := rel.Name; !regexp.MustCompile(tc.want).MatchString(got) {
 				t.Errorf("release name = %q, want a match for %s", got, tc.want)
 			}
 		})

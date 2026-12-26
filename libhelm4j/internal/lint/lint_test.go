@@ -1,7 +1,6 @@
 package lint
 
 import (
-	"encoding/json/v2"
 	"path/filepath"
 	"testing"
 
@@ -64,13 +63,10 @@ func hasSeverity(response Response, severity string) bool {
 
 func lint(t *testing.T, path string, opts Options) Response {
 	t.Helper()
-	result, err := Run(path, opts)
+	opts.Path = path
+	response, err := Run(t.Context(), helmtest.Env(), opts)
 	if err != nil {
 		t.Fatalf("lint: %v", err)
-	}
-	var response Response
-	if err := json.Unmarshal([]byte(result), &response); err != nil {
-		t.Fatalf("decode response: %v", err)
 	}
 	return response
 }

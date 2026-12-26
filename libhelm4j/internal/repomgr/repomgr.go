@@ -4,6 +4,7 @@
 package repomgr
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -18,7 +19,6 @@ import (
 	"helm.sh/helm/v4/pkg/repo/v1"
 
 	"github.com/thiagogcm/libhelm4j/internal/helmenv"
-	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 )
 
 // Sentinel errors returned by the repomgr operations.
@@ -34,14 +34,8 @@ var deprecatedRepos = map[string]string{
 	"//kubernetes-charts-incubator.storage.googleapis.com": "https://charts.helm.sh/incubator",
 }
 
-// ---------------------------------------------------------------------------
-// Options
-// ---------------------------------------------------------------------------
-
 // AddOptions captures the parameters for helm repo add.
 type AddOptions struct {
-	helmenv.ClientOpts
-
 	Name                  string `json:"name"`
 	URL                   string `json:"url"`
 	Username              string `json:"username,omitempty"`
@@ -59,27 +53,17 @@ type AddOptions struct {
 // UpdateOptions captures the parameters for helm repo update.
 // An empty Names slice means "update all repositories".
 type UpdateOptions struct {
-	helmenv.ClientOpts
-
 	Names   []string `json:"names,omitempty"`
 	Timeout string   `json:"timeout,omitempty"`
 }
 
 // ListOptions captures the parameters for helm repo list.
-type ListOptions struct {
-	helmenv.ClientOpts
-}
+type ListOptions struct{}
 
 // RemoveOptions captures the parameters for helm repo remove.
 type RemoveOptions struct {
-	helmenv.ClientOpts
-
 	Names []string `json:"names"`
 }
-
-// ---------------------------------------------------------------------------
-// Result types
-// ---------------------------------------------------------------------------
 
 // AddResponse is returned on a successful repo add.
 type AddResponse struct {
@@ -114,21 +98,9 @@ type RemoveResponse struct {
 	Removed []string `json:"removed"`
 }
 
-// ---------------------------------------------------------------------------
-// Add
-// ---------------------------------------------------------------------------
-
 // Add registers a new chart repository, downloads its index to validate
 // reachability, and persists the updated repository configuration.
-func Add(opts AddOptions) (AddResponse, error) {
-	log := helmlog.Logger()
-	log.Debug(
-		"running helm repo add",
-		slog.String("name", opts.Name),
-		slog.String("url", opts.URL),
-		slog.Bool("forceUpdate", opts.ForceUpdate),
-	)
-
+func Add(_ context.Context, env *helmenv.Env, opts AddOptions) (AddResponse, error) {
 	if opts.Name == "" {
 		return AddResponse{}, errors.New("repository name is required")
 	}
@@ -147,8 +119,6 @@ func Add(opts AddOptions) (AddResponse, error) {
 			)
 		}
 	}
-
-	env := helmenv.New(opts.ClientOpts)
 
 	entry := &repo.Entry{
 		Name:                  opts.Name,
@@ -194,8 +164,6 @@ func Add(opts AddOptions) (AddResponse, error) {
 		return AddResponse{}, err
 	}
 
-	log.Debug("helm repo add completed", slog.String("name", opts.Name))
-
 	return AddResponse{Name: opts.Name, URL: opts.URL}, nil
 }
 
@@ -209,18 +177,9 @@ func checkConflict(repoFile *repo.File, entry *repo.Entry, overwrite bool) error
 	return fmt.Errorf("%w with other settings: %s", ErrRepositoryAlreadyExists, entry.Name)
 }
 
-// ---------------------------------------------------------------------------
-// Update
-// ---------------------------------------------------------------------------
-
 // Update refreshes the local index cache for the requested repositories
 // (or all of them when opts.Names is empty).
-func Update(opts UpdateOptions) (UpdateResponse, error) {
-	log := helmlog.Logger()
-	log.Debug("running helm repo update", slog.Any("names", opts.Names))
-
-	env := helmenv.New(opts.ClientOpts)
-
+func Update(_ context.Context, env *helmenv.Env, opts UpdateOptions) (UpdateResponse, error) {
 	repoFile, err := loadRepoFile(env.Settings.RepositoryConfig)
 	if err != nil {
 		return UpdateResponse{}, err
@@ -245,22 +204,11 @@ func Update(opts UpdateOptions) (UpdateResponse, error) {
 	}
 	wg.Wait()
 
-	log.Debug("helm repo update completed", slog.Int("count", len(results)))
-
 	return UpdateResponse{Repositories: results}, nil
 }
 
-// ---------------------------------------------------------------------------
-// List
-// ---------------------------------------------------------------------------
-
 // List returns every configured chart repository.
-func List(opts ListOptions) (ListResponse, error) {
-	log := helmlog.Logger()
-	log.Debug("running helm repo list")
-
-	env := helmenv.New(opts.ClientOpts)
-
+func List(_ context.Context, env *helmenv.Env, _ ListOptions) (ListResponse, error) {
 	repoFile, err := loadRepoFile(env.Settings.RepositoryConfig)
 	if err != nil {
 		return ListResponse{}, err
@@ -271,26 +219,15 @@ func List(opts ListOptions) (ListResponse, error) {
 		entries = append(entries, RepoEntry{Name: r.Name, URL: r.URL})
 	}
 
-	log.Debug("helm repo list completed", slog.Int("count", len(entries)))
-
 	return ListResponse{Repositories: entries}, nil
 }
 
-// ---------------------------------------------------------------------------
-// Remove
-// ---------------------------------------------------------------------------
-
 // Remove deletes one or more repositories from the configuration and
 // cleans up their cached index and chart-list files.
-func Remove(opts RemoveOptions) (RemoveResponse, error) {
-	log := helmlog.Logger()
-	log.Debug("running helm repo remove", slog.Any("names", opts.Names))
-
+func Remove(_ context.Context, env *helmenv.Env, opts RemoveOptions) (RemoveResponse, error) {
 	if len(opts.Names) == 0 {
 		return RemoveResponse{}, errors.New("at least one repository name is required")
 	}
-
-	env := helmenv.New(opts.ClientOpts)
 
 	if err := updateRepoFile(env.Settings.RepositoryConfig, func(repoFile *repo.File) error {
 		if len(repoFile.Repositories) == 0 {
@@ -307,17 +244,11 @@ func Remove(opts RemoveOptions) (RemoveResponse, error) {
 	}
 
 	for _, name := range opts.Names {
-		removeCachedFiles(env.Settings.RepositoryCache, name, log)
+		removeCachedFiles(env.Settings.RepositoryCache, name, env.Log)
 	}
-
-	log.Debug("helm repo remove completed", slog.Int("count", len(opts.Names)))
 
 	return RemoveResponse{Removed: opts.Names}, nil
 }
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 // updateOneRepo downloads the index for a single repository entry. It is
 // designed to be called concurrently from Update via sync.WaitGroup.Go.

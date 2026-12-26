@@ -3,20 +3,17 @@ package pkg
 
 import (
 	"cmp"
+	"context"
 	"errors"
-	"fmt"
-	"log/slog"
 
 	"helm.sh/helm/v4/pkg/action"
 
-	"github.com/thiagogcm/libhelm4j/internal/bridge"
 	"github.com/thiagogcm/libhelm4j/internal/helmenv"
-	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 )
 
 // Options captures the Helm flags relevant to `helm package`.
 type Options struct {
-	helmenv.ClientOpts
+	Path string `json:"path"`
 
 	Version               string `json:"version,omitempty"`
 	AppVersion            string `json:"appVersion,omitempty"`
@@ -33,33 +30,22 @@ type Options struct {
 	CaFile                string `json:"caFile,omitempty"`
 }
 
-// Response is the top-level JSON payload returned across the FFM boundary.
+// Response names the archive.
 type Response struct {
 	Path string `json:"path"`
 }
 
-// Run executes a helm package operation for the given chart path.
-func Run(chartPath string, opts Options) (string, error) {
-	log := helmlog.Logger().With(
-		slog.String("operation", "package"),
-		slog.String("chartPath", chartPath),
-	)
-
-	if chartPath == "" {
-		return "", fmt.Errorf("chart path is required")
-	}
-
+// Run packages a chart directory.
+func Run(_ context.Context, env *helmenv.Env, opts Options) (Response, error) {
 	if opts.Sign && (opts.Key == "" || opts.Keyring == "") {
-		return "", errors.New("signing a chart requires a key and a keyring")
+		return Response{}, errors.New("signing a chart requires a key and a keyring")
 	}
-
-	log.Debug("running helm package")
 
 	// Helm's package action ignores its own DependencyUpdate field and leaves the
 	// update to the caller.
 	if opts.DependencyUpdate {
-		if err := updateDependencies(chartPath, opts); err != nil {
-			return "", err
+		if err := updateDependencies(env, opts); err != nil {
+			return Response{}, err
 		}
 	}
 
@@ -73,23 +59,11 @@ func Run(chartPath string, opts Options) (string, error) {
 	client.Keyring = opts.Keyring
 	client.PassphraseFile = opts.PassphraseFile
 
-	path, err := client.Run(chartPath, nil)
-	if err != nil {
-		return "", fmt.Errorf("helm package: %w", err)
-	}
-
-	resp := Response{Path: path}
-	result, err := bridge.MarshalJSON(resp)
-	if err != nil {
-		return "", err
-	}
-
-	log.Debug("helm package completed successfully", slog.String("path", path))
-	return result, nil
+	path, err := client.Run(opts.Path, nil)
+	return Response{Path: path}, err
 }
 
-func updateDependencies(chartPath string, opts Options) error {
-	env := helmenv.New(opts.ClientOpts)
+func updateDependencies(env *helmenv.Env, opts Options) error {
 	if err := env.ConnectRegistry(helmenv.RegistryOptions{
 		CertFile:              opts.CertFile,
 		KeyFile:               opts.KeyFile,
@@ -99,5 +73,5 @@ func updateDependencies(chartPath string, opts Options) error {
 	}); err != nil {
 		return err
 	}
-	return env.UpdateDependencies(chartPath, opts.Keyring)
+	return env.UpdateDependencies(opts.Path, opts.Keyring)
 }

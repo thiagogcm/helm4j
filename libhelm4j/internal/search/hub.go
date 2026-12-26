@@ -1,6 +1,7 @@
 package search
 
 import (
+	"context"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -8,6 +9,8 @@ import (
 	"net/url"
 	"path"
 	"time"
+
+	"github.com/thiagogcm/libhelm4j/internal/helmenv"
 )
 
 const (
@@ -17,23 +20,24 @@ const (
 
 var errHubHostnameNotProvided = errors.New("no hostname provided")
 
-func runHub(opts Options) ([]Result, error) {
+// Hub searches the charts of a Helm hub.
+func Hub(ctx context.Context, _ *helmenv.Env, opts Options) (Response, error) {
 	endpoint := opts.Endpoint
 	if endpoint == "" {
 		endpoint = defaultHubEndpoint
 	}
 	if err := validateHubEndpoint(endpoint); err != nil {
-		return nil, fmt.Errorf("unable to create connection to %q: %w", endpoint, err)
+		return Response{}, fmt.Errorf("unable to create connection to %q: %w", endpoint, err)
 	}
 
 	searchURL, err := buildHubSearchURL(endpoint, opts.Keyword)
 	if err != nil {
-		return nil, err
+		return Response{}, err
 	}
 
-	req, err := http.NewRequest(http.MethodGet, searchURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, searchURL, nil)
 	if err != nil {
-		return nil, err
+		return Response{}, err
 	}
 	req.Header.Set("User-Agent", "libhelm4j")
 
@@ -41,19 +45,19 @@ func runHub(opts Options) ([]Result, error) {
 	res, err := hubClient.Do(req)
 	if err != nil {
 		if uerr, ok := errors.AsType[*url.Error](err); ok {
-			return nil, fmt.Errorf("hub request failed (%s): %w", uerr.Op, err)
+			return Response{}, fmt.Errorf("hub request failed (%s): %w", uerr.Op, err)
 		}
-		return nil, err
+		return Response{}, err
 	}
 	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("failed to fetch %s : %s", searchURL, res.Status)
+		return Response{}, fmt.Errorf("failed to fetch %s : %s", searchURL, res.Status)
 	}
 
 	var payload hubSearchResponse
 	if err := json.UnmarshalRead(res.Body, &payload); err != nil {
-		return nil, fmt.Errorf("decode hub response: %w", err)
+		return Response{}, fmt.Errorf("decode hub response: %w", err)
 	}
 
 	results := make([]Result, 0, len(payload.Data))
@@ -81,10 +85,10 @@ func runHub(opts Options) ([]Result, error) {
 	}
 
 	if len(results) == 0 && opts.FailOnNoResult {
-		return nil, errors.New("no results found")
+		return Response{}, errors.New("no results found")
 	}
 
-	return results, nil
+	return Response{Results: results}, nil
 }
 
 func validateHubEndpoint(raw string) error {

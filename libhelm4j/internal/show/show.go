@@ -4,9 +4,8 @@
 package show
 
 import (
-	"errors"
+	"context"
 	"fmt"
-	"log/slog"
 	"slices"
 	"strings"
 
@@ -18,14 +17,13 @@ import (
 	"k8s.io/cli-runtime/pkg/printers"
 	"sigs.k8s.io/yaml"
 
-	"github.com/thiagogcm/libhelm4j/internal/bridge"
 	"github.com/thiagogcm/libhelm4j/internal/helmenv"
-	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 )
 
 // Options captures the Helm flags relevant to `helm show` and chart discovery.
 type Options struct {
-	helmenv.ClientOpts
+	Mode  action.ShowOutputFormat `json:"mode"`
+	Chart string                  `json:"chart"`
 
 	// Chart resolution (shared with install, upgrade, template, pull)
 	helmenv.ChartPathOpts
@@ -39,87 +37,39 @@ type Sections struct {
 	Chart  string   `json:"chart,omitempty"`
 	Values string   `json:"values,omitempty"`
 	Readme string   `json:"readme,omitempty"`
-	Crds   []string `json:"crds,omitempty"`
+	Crds   []string `json:"crds"`
 }
 
-// Response is the structured payload returned on success.
+// Response holds the parts of a chart that the mode selects.
 type Response struct {
-	Mode      string   `json:"mode"`
-	ChartRef  string   `json:"chartRef"`
 	ChartPath string   `json:"chartPath"`
 	Sections  Sections `json:"sections"`
 	CLIOutput string   `json:"cliOutput"`
 }
 
-// Run executes a helm show operation for the given mode and chart reference.
-// It returns the JSON-encoded response string or an error.
-func Run(mode action.ShowOutputFormat, chartRef string, opts Options) (string, error) {
-	log := helmlog.Logger().With(
-		slog.String("operation", "show"),
-		slog.String("mode", mode.String()),
-		slog.String("chartRef", chartRef),
-	)
-
-	if strings.TrimSpace(chartRef) == "" {
-		return "", errors.New("chart reference is required")
+// Run returns the parts of a chart that opts.Mode selects.
+func Run(_ context.Context, env *helmenv.Env, opts Options) (Response, error) {
+	if err := env.ConnectChartRegistry(opts.Chart, opts.ChartPathOpts); err != nil {
+		return Response{}, err
 	}
 
-	log.Debug("running helm show")
+	client := action.NewShow(opts.Mode, env.Config)
+	client.JSONPathTemplate = opts.JSONPathTemplate
+	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions, opts.Chart)
 
-	env := helmenv.New(opts.ClientOpts)
-	if err := env.ConnectChartRegistry(chartRef, opts.ChartPathOpts); err != nil {
-		log.Warn("failed to initialize helm environment", slog.Any("error", err))
-		return "", fmt.Errorf("bootstrap helm: %w", err)
-	}
-
-	client := action.NewShow(mode, env.Config)
-	applyOptions(client, chartRef, opts)
-
-	chartPath, ch, err := helmenv.LocateAndLoadChart(chartRef, env.Settings, client)
+	chartPath, ch, err := helmenv.LocateAndLoadChart(opts.Chart, env.Settings, client)
 	if err != nil {
-		log.Warn("failed to locate or load chart", slog.Any("error", err))
-		return "", err
+		return Response{}, err
 	}
-
 	sections, err := buildSections(client, ch)
 	if err != nil {
-		log.Warn("failed to build show sections", slog.Any("error", err))
-		return "", err
+		return Response{}, err
 	}
-
-	cliOut, err := client.Run(chartPath)
+	output, err := client.Run(chartPath)
 	if err != nil {
-		log.Warn("helm show command failed", slog.Any("error", err))
-		return "", fmt.Errorf("helm show: %w", err)
+		return Response{}, err
 	}
-
-	log.Debug(
-		"helm show command completed",
-		slog.String("chartPath", chartPath),
-		slog.Int("cliOutputLength", len(cliOut)),
-	)
-
-	resp := Response{
-		Mode:      mode.String(),
-		ChartRef:  chartRef,
-		ChartPath: chartPath,
-		Sections:  sections,
-		CLIOutput: cliOut,
-	}
-
-	result, err := bridge.MarshalJSON(resp)
-	if err != nil {
-		log.Warn("failed to marshal show response", slog.Any("error", err))
-		return "", err
-	}
-
-	log.Debug("helm show completed successfully")
-	return result, nil
-}
-
-func applyOptions(client *action.Show, chartRef string, opts Options) {
-	client.JSONPathTemplate = opts.JSONPathTemplate
-	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions, chartRef)
+	return Response{ChartPath: chartPath, Sections: sections, CLIOutput: output}, nil
 }
 
 func buildSections(client *action.Show, ch chart.Charter) (Sections, error) {
