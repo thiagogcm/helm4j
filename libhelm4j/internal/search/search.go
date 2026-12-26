@@ -79,7 +79,6 @@ func runRepo(opts Options) ([]Result, error) {
 		return nil, err
 	}
 
-	allVersions := opts.Versions || opts.Version != ""
 	idx := search.NewIndex()
 	for _, repository := range rf.Repositories {
 		indexFile := helmpath.CacheIndexFile(repository.Name)
@@ -95,7 +94,9 @@ func runRepo(opts Options) ([]Result, error) {
 			}
 			continue
 		}
-		idx.AddRepo(repository.Name, ind, allVersions)
+		// Index every version, so that a chart whose newest version does not
+		// match the constraint is still found by an older one.
+		idx.AddRepo(repository.Name, ind, true)
 	}
 
 	// Search or return all entries.
@@ -115,7 +116,7 @@ func runRepo(opts Options) ([]Result, error) {
 	versionExpr := opts.Version
 	if versionExpr == "" {
 		if opts.Devel {
-			versionExpr = ">0.0.0-0"
+			versionExpr = helmenv.AnyVersion
 		} else {
 			versionExpr = ">0.0.0"
 		}

@@ -4,7 +4,12 @@ import dev.nthings.helm4j.internal.model.ModelSupport;
 
 import org.jspecify.annotations.Nullable;
 
-/** Request parameters for searching configured chart repositories. */
+/**
+ * Request parameters for searching configured chart repositories.
+ *
+ * @param includePreReleaseVersions matches pre-releases too; ignored when {@code versionConstraint}
+ *     is set
+ */
 public record SearchCharts(
     @Nullable String keyword,
     boolean regularExpression,
