@@ -91,7 +91,7 @@ func Run(releaseName string, opts Options) (string, error) {
 
 	// Collect test hook results. Hook events and phase require the v1 type;
 	// [releaseutil.V1Hooks] centralises the type-assertion ladder.
-	results := []TestResult{}
+	var results []TestResult
 	for h := range releaseutil.V1Hooks(acc.Hooks()) {
 		if slices.Contains(h.Events, v1release.HookTest) {
 			results = append(results, TestResult{

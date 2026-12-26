@@ -45,7 +45,7 @@ The client owns its engine and is `AutoCloseable`. Namespace clients are created
 
 For each operation, the native runtime:
 
-1. maps a model request to a JSON option object;
+1. maps a model request to a JSON option object, which the Go side rejects if it holds an unknown member;
 2. calls a generated jextract binding with UTF-8 data;
 3. lets `libhelm4j` execute the matching Helm SDK action;
 4. decodes the JSON envelope into public model records.

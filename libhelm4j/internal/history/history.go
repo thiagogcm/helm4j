@@ -80,9 +80,6 @@ func Run(releaseName string, opts Options) (string, error) {
 			Description:  info.Description,
 		})
 	}
-	if entries == nil {
-		entries = []Entry{}
-	}
 
 	resp := Response{Entries: entries}
 	result, err := bridge.MarshalJSON(resp)
