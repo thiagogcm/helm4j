@@ -5,7 +5,7 @@ import dev.nthings.helm4j.samples.support.SampleOutput;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Reports the helm4j / Helm / Go versions exposed by {@code helm.system()}. Runs offline. */
+/** Reports the helm4j / Helm / Go versions exposed by {@code helm.version()}. Runs offline. */
 public final class SystemSample implements Sample {
 
   private static final Logger log = LoggerFactory.getLogger(SystemSample.class);
@@ -28,7 +28,7 @@ public final class SystemSample implements Sample {
   @Override
   public void run(SampleContext context) {
     log.info("Querying runtime version");
-    var version = context.helm().system().version();
+    var version = context.helm().version();
     SampleOutput.printf(
         "  helm4j=%s helm=%s go=%s%n",
         version.version(), version.helmVersion(), version.goVersion());

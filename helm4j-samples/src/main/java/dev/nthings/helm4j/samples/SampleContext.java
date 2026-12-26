@@ -10,7 +10,7 @@ import java.util.stream.Stream;
 import dev.nthings.helm4j.HelmClient;
 
 /**
- * Shared state handed to every {@link Sample}: the open {@link HelmClient}, the chart used by the
+ * Shared state handed to every {@link Sample}: the {@link HelmClient}, the chart used by the
  * offline samples, the namespace the cluster samples operate in, and a temp-directory factory that
  * cleans up on JVM exit.
  */

@@ -7,7 +7,7 @@ import java.util.Locale;
 import java.util.stream.Collectors;
 
 import dev.nthings.helm4j.HelmClient;
-import dev.nthings.helm4j.errors.HelmException;
+import dev.nthings.helm4j.HelmException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,16 +49,15 @@ public final class SamplesApp {
     }
 
     var failed = new ArrayList<String>();
-    try (var helm = HelmClient.create()) {
-      var context = new SampleContext(helm, SampleContext.locateChart());
-      for (var sample : selected) {
-        log.info("=== {} ({}) ===", sample.id(), sample.title());
-        try {
-          sample.run(context);
-        } catch (HelmException e) {
-          failed.add(sample.id());
-          log.error("Sample {} failed: {}", sample.id(), e.getMessage(), e);
-        }
+    var helm = HelmClient.create();
+    var context = new SampleContext(helm, SampleContext.locateChart());
+    for (var sample : selected) {
+      log.info("=== {} ({}) ===", sample.id(), sample.title());
+      try {
+        sample.run(context);
+      } catch (HelmException e) {
+        failed.add(sample.id());
+        log.error("Sample {} failed: {}", sample.id(), e.getMessage(), e);
       }
     }
 

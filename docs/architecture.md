@@ -1,45 +1,41 @@
 # Architecture
 
-Helm4j separates its public Java API from runtime implementations. Applications depend on the client; the client discovers an engine through `ServiceLoader`; the bundled engine calls Helm's Go SDK.
+Helm4J is one Java module on top of one native library. The Java module holds the public API and calls the library, and the library runs Helm's Go SDK inside the Java process.
 
 ```mermaid
 architecture-beta
-    group java(cloud)[Java SDK]
+    group java(server)[Java process]
 
     service app(internet)[Application] in java
-    service client(server)["helm4j-client"] in java
-    service model(database)["helm4j-model"] in java
-    service spi(server)["helm4j-spi"] in java
-    service runtime(server)["helm4j-runtime-native"] in java
-    service bridge(disk)[libhelm4j]
-    service helm(cloud)[Helm v4 SDK]
+    service helm4j(server)["helm4j"] in java
+    service bridge(disk)[libhelm4j with the Helm SDK] in java
+    service cluster(cloud)[Kubernetes]
+    service charts(database)[Repositories and registries]
 
-    app:R --> L:client
-    client:B --> T:model
-    client:R --> L:spi
-    runtime:T --> B:spi
-    runtime:R --> L:bridge
-    bridge:R --> L:helm
+    app:R --> L:helm4j
+    helm4j:R --> L:bridge
+    bridge:R --> L:cluster
+    bridge:B --> T:charts
 ```
 
-## Modules
+## Structure
 
-| Project                 | JPMS module                      | Responsibility                                                               |
-| ----------------------- | -------------------------------- | ---------------------------------------------------------------------------- |
-| `helm4j-model`          | `dev.nthings.helm4j.model`       | Requests, results, client settings, and exceptions                           |
-| `helm4j-spi`            | `dev.nthings.helm4j.spi`         | `HelmEngine`, provider discovery contract, and five domain gateways          |
-| `helm4j-client`         | `dev.nthings.helm4j`             | `HelmClient`, options, and namespace clients                                 |
-| `helm4j-runtime-native` | `dev.nthings.helm4j.runtime.ffm` | Native calls, JSON mapping, native library lookup, and the `native` provider |
-| `helm4j-samples`        | `dev.nthings.helm4j.samples`     | Runnable offline, network, and cluster examples                              |
-| `libhelm4j`             | Native shared library            | Three C functions and the operation packages built against Helm v4           |
+| Project          | Responsibility                                                             |
+| ---------------- | -------------------------------------------------------------------------- |
+| `helm4j`         | The module `dev.nthings.helm4j`: the public API and the calls to the library |
+| `libhelm4j`      | The native library: three C functions and the operations on top of Helm v4 |
+| `helm4j-samples` | Runnable offline, network, and cluster examples                            |
 
-The model has no client, native, or JSON dependency. Both the client and runtime depend on the SPI, so another engine can replace the native provider without changing application code.
+The Java module exports four packages:
 
-## Provider lifecycle
+| Package                         | Content                                              |
+| ------------------------------- | ---------------------------------------------------- |
+| `dev.nthings.helm4j`            | `HelmClient`, its settings, and `HelmException`      |
+| `dev.nthings.helm4j.release`    | Operations on releases                               |
+| `dev.nthings.helm4j.chart`      | Operations on charts                                 |
+| `dev.nthings.helm4j.repository` | Chart repositories and logins to OCI registries      |
 
-`HelmClient.create()` selects the first discovered `HelmEngineProvider`. `HelmClientOptions.runtime(id)` selects a provider by ID; the bundled provider ID is `native`. `HelmClient.using(engine)` bypasses discovery for tests or custom runtimes.
-
-The client owns its engine and is `AutoCloseable`. Namespace clients are created once and delegate to the engine's release, chart, repository, registry, and system gateways.
+`HelmClient` and the types that it returns, such as `Releases`, are interfaces, so an application can replace them in its own tests. Their only implementation is in the package `dev.nthings.helm4j.internal`, which the module does not export.
 
 ## Native call path
 
@@ -79,22 +75,26 @@ The two documents have these members:
 
 The table of operations is in `libhelm4j/main.go`. Package `rpc` decodes the request, runs the operation, turns a panic into a failure, and gives each error its [reason](public-api.md#failures).
 
-The model module is not opened to Jackson. Only runtime-private payload records are reflectively deserialized.
+Jackson decodes the result into private records. Only the internal package is open to it.
+
+## Logging
+
+Helm4J logs through the `System.Logger` named `dev.nthings.helm4j`, which needs no dependency. The JDK sends it to `java.util.logging`, unless the application adds a bridge such as `slf4j-jdk-platform-logging` or `log4j-jpl`. The log lines of Helm arrive in the same logger, and those below a warning only when its level is `DEBUG`.
 
 ## Native library lookup
 
-The FFM runtime searches for `libhelm4j.so` in this order:
+Creating the first client loads `libhelm4j.so`. Helm4J searches for it in this order:
 
 1. `-Dhelm4j.library.path=<file-or-directory>`;
 2. `libhelm4j/libhelm4j.so` under the working directory;
 3. each `java.library.path` entry;
 4. the platform loader path, such as `LD_LIBRARY_PATH`.
 
-The current build and smoke test target Linux. The repository does not yet package native libraries into published artifacts.
+The library stays loaded until the process ends, because the Go runtime inside it cannot be unloaded. The current build targets Linux.
 
 ## GraalVM native image
 
-`helm4j-runtime-native` carries its own [reachability metadata](https://www.graalvm.org/latest/reference-manual/native-image/metadata/), so applications do not need to supply any for Helm4j. The file is in `META-INF/native-image/dev.nthings.helm4j/helm4j-runtime-native/` and registers:
+The `helm4j` JAR carries its own [reachability metadata](https://www.graalvm.org/latest/reference-manual/native-image/metadata/), so applications do not need to supply any for Helm4j. The file is in `META-INF/native-image/dev.nthings.helm4j/helm4j/` and registers:
 
 | Section      | Content                                                 | Changes when                                   |
 | ------------ | ------------------------------------------------------- | ---------------------------------------------- |
@@ -107,9 +107,7 @@ A native image flattens modules onto the class path. Applications must therefore
 
 ## Client settings
 
-The client consumes `runtime` during [discovery](#provider-lifecycle) and passes the other [client settings](public-api.md#client-settings) to the provider as `HelmEngineConfig`. A provider must reject a cluster, storage, or file setting that it cannot honor, because it decides which releases an operation changes.
-
-`libhelm4j` keeps no client. The native provider sends the settings with every operation, next to the options of the request, and Go builds a new Helm environment from them. Two things outlive an operation:
+`libhelm4j` keeps no client. Java sends the [client settings](public-api.md#client-settings) with every operation, next to the options of the request, and Go builds a new Helm environment from them. Two things outlive an operation:
 
 - the files that `HelmFiles` or the environment names; and
 - one connection pool for each SQL connection string and namespace, because Helm cannot close the pool that it opens.

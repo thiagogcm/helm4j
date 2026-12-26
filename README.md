@@ -1,12 +1,12 @@
 # Helm4j
 
-Helm4j is an experimental Java 25 API for Helm v4. It uses typed requests and results instead of invoking the Helm CLI. The default runtime calls Helm's Go SDK through a native `libhelm4j.so` bridge and Java's Foreign Function & Memory API.
+Helm4j is an experimental Java 25 API for Helm v4. It uses typed requests and results instead of invoking the Helm CLI. It runs Helm's Go SDK inside the Java process, through the native library `libhelm4j.so` and Java's Foreign Function & Memory API.
 
 ## Current status
 
 - Release, chart, repository, registry, and version operations are implemented end to end.
 - Helm is pinned to `helm.sh/helm/v4 v4.3.3`.
-- The native runtime currently targets Linux and is built from source.
+- The native library currently targets Linux and is built from source.
 - Artifacts are not published. The project version is `1.0-SNAPSHOT`.
 
 See [feature parity](docs/feature-parity.md) for supported operations and known gaps.
@@ -22,7 +22,7 @@ Requirements:
 - Go 1.27 with cgo and a C toolchain
 - `just` 1.58 or newer
 
-Build the native library and all Java modules:
+Build the native library and the Java module:
 
 ```bash
 just build
@@ -44,14 +44,13 @@ Use `just --list` for focused tasks.
 
 ## Use the client
 
-Applications compile against `helm4j-client` and load a runtime provider at runtime. In this repository, `helm4j-samples` uses project dependencies for that split:
+Add the `helm4j` project as a dependency, as `helm4j-samples` does:
 
 ```kotlin
-implementation(project(":helm4j-client"))
-runtimeOnly(project(":helm4j-runtime-native"))
+implementation(project(":helm4j"))
 ```
 
-A modular application requires only the client module:
+A modular application also requires the module:
 
 ```java
 module my.application {
@@ -59,24 +58,25 @@ module my.application {
 }
 ```
 
-Create one client, use its domain namespaces, and close it with try-with-resources:
+Allow the module to call native code with the JVM option `--enable-native-access=dev.nthings.helm4j`, or `--enable-native-access=ALL-UNNAMED` for an application on the class path.
+
+Create one client and share it between threads. It holds no resources, so there is nothing to close:
 
 ```java
 import dev.nthings.helm4j.HelmClient;
 import dev.nthings.helm4j.chart.ChartRef;
 
-try (var helm = HelmClient.create()) {
-  var release =
-      helm.releases()
-          .install(
-              b ->
-                  b.releaseName("nginx")
-                      .chart(ChartRef.repo("bitnami/nginx"))
-                      .namespace("apps")
-                      .createNamespace(true));
+var helm = HelmClient.create();
+var release =
+    helm.releases()
+        .install(
+            b ->
+                b.releaseName("nginx")
+                    .chart(ChartRef.repo("bitnami/nginx"))
+                    .namespace("apps")
+                    .createNamespace(true));
 
-  System.out.println(release.name() + " is " + release.status());
-}
+System.out.println(release.name() + " is " + release.status());
 ```
 
 `HelmClient.create()` finds the cluster like the Helm CLI. To choose another cluster, credentials, or release storage, set the [client settings](docs/public-api.md#client-settings).
@@ -104,5 +104,5 @@ JAVA_HOME=/path/to/graalvm ./gradlew :helm4j-samples:nativeRun
 | Document                                 | Purpose                                              |
 | ---------------------------------------- | ---------------------------------------------------- |
 | [Public API](docs/public-api.md)         | Client settings, operations, results, and errors     |
-| [Architecture](docs/architecture.md)     | Modules, provider discovery, native calls, and tests |
+| [Architecture](docs/architecture.md)     | Structure, native calls, native image, and tests     |
 | [Feature parity](docs/feature-parity.md) | Implemented Helm operations and current limitations  |
