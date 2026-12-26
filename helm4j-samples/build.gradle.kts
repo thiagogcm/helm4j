@@ -11,22 +11,13 @@ java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(25)
     }
-    // Run as a real JPMS module so the samples exercise the SDK exactly as a modular
-    // consumer would, with helm4j-runtime-native discovered via ServiceLoader on the module path.
-    modularity.inferModulePath = true
 }
 
 dependencies {
-    // Consumers compile against helm4j-client (helm4j-model + helm4j-spi come transitively)
-    // and put helm4j-runtime-native on the runtime path. See docs/architecture.md.
-    implementation(project(":helm4j-client"))
-    runtimeOnly(project(":helm4j-runtime-native"))
-
-    // On the compile module path because module-info requires org.slf4j (also transitive at runtime).
+    implementation(project(":helm4j"))
     implementation(libs.slf4j.api)
 
-    // SLF4J backend, discovered at runtime via ServiceLoader. Mirrors the testRuntimeOnly trio in
-    // buildSrc/helm4j.java-conventions.gradle.kts.
+    // The logging backend of the samples. Helm4J itself logs through System.Logger.
     runtimeOnly(platform(libs.log4j.bom))
     runtimeOnly(libs.log4j.core)
     runtimeOnly(libs.log4j.slf4j2.impl)
@@ -35,7 +26,7 @@ dependencies {
 application {
     mainModule = "dev.nthings.helm4j.samples"
     mainClass = "dev.nthings.helm4j.samples.SamplesApp"
-    applicationDefaultJvmArgs = listOf("--enable-native-access=dev.nthings.helm4j.runtime.ffm")
+    applicationDefaultJvmArgs = listOf("--enable-native-access=dev.nthings.helm4j")
 }
 
 val helloChart = layout.projectDirectory.dir("src/main/resources/charts/hello-world")
@@ -47,11 +38,7 @@ tasks.named<JavaExec>("run") {
     systemProperty("helm4j.samples.chart", helloChart.asFile.absolutePath)
 }
 
-// helm4j-runtime-native and the log4j2 backend are runtimeOnly (not in `requires`),
-// so they are named in --add-modules: jlink resolves them and ServiceLoader can find
-// both the FFM HelmEngineProvider and the SLF4J provider. Native access piggybacks on
-// the `Enable-Native-Access` manifest attribute jlink preserves in the jimage;
-// --add-options is a no-op on JDK 25 jlink.
+// No module requires the logging backend, so --add-modules names it.
 val jlinkModulesDir = layout.buildDirectory.dir("jlink-modules")
 val jlinkImageDir = layout.buildDirectory.dir("jlink/hello-helm")
 
@@ -96,8 +83,9 @@ val jlink = tasks.register<Exec>("jlink") {
             modulePath,
             "--add-modules",
             // java.naming is an optional dependency of log4j-core; include it to avoid a JNDI warning.
-            "dev.nthings.helm4j.samples,dev.nthings.helm4j.runtime.ffm," +
-                "org.apache.logging.log4j.core,org.apache.logging.log4j.slf4j2.impl,java.naming",
+            "dev.nthings.helm4j.samples,org.apache.logging.log4j.core," +
+                "org.apache.logging.log4j.slf4j2.impl,java.naming",
+            "--add-options=--enable-native-access=dev.nthings.helm4j",
             "--launcher",
             "hello-helm=dev.nthings.helm4j.samples/dev.nthings.helm4j.samples.SamplesApp",
             "--no-header-files",
@@ -142,10 +130,7 @@ val runJlink = tasks.register<Exec>("runJlink") {
 
 // Native image build. The graalvm-buildtools plugin reads the entry point from
 // the application{} block above, so the same configuration drives `gradle run`
-// and `gradle nativeCompile`. native-image flattens helm4j-runtime-native onto
-// the classpath; the HelmEngineProvider is discovered through the
-// META-INF/services descriptor in that module (a JPMS `provides` declaration is
-// not honoured outside the module layer).
+// and `gradle nativeCompile`.
 graalvmNative {
     binaries {
         named("main") {
@@ -169,7 +154,7 @@ graalvmNative {
         }
     }
 
-    // helm4j-runtime-native carries the metadata for its own foreign calls and JSON payloads.
+    // Helm4J carries the metadata for its own foreign calls and JSON payloads.
     // The reachability-metadata repository covers the third-party libraries.
     metadataRepository {
         enabled = true

@@ -4,7 +4,7 @@ This page tracks operation-level coverage of the Helm v4.3.3 SDK pinned in `libh
 
 ## Supported operations
 
-| Area            | Helm operations                                                            | Java namespace   | Status    |
+| Area            | Helm operations                                                            | Java API         | Status    |
 | --------------- | -------------------------------------------------------------------------- | ---------------- | --------- |
 | Releases        | install, upgrade, uninstall, status, rollback, history, list, test         | `releases()`     | Supported |
 | Release data    | get all, values, manifest, hooks, notes, metadata                          | `releases()`     | Supported |
@@ -12,7 +12,7 @@ This page tracks operation-level coverage of the Helm v4.3.3 SDK pinned in `libh
 | Chart artifacts | pull, push, package, dependency list                                       | `charts()`       | Supported |
 | Repositories    | add, update, list, remove                                                  | `repositories()` | Supported |
 | Registries      | login, logout                                                              | `registries()`   | Supported |
-| Runtime         | version                                                                    | `system()`       | Supported |
+| Client          | version                                                                    | `version()`      | Supported |
 
 All supported operations use structured requests and results. Helm v4 wait strategies (`WATCHER`, `LEGACY`, `HOOK_ONLY`), server-side apply choices, OCI chart references, credentials, and TLS options are represented in the model where the underlying action accepts them.
 
@@ -21,7 +21,6 @@ All supported operations use structured requests and results. Helm v4 wait strat
 | Capability                                   | Current state                                                                      |
 | -------------------------------------------- | ---------------------------------------------------------------------------------- |
 | Dependency build and update                  | Implemented inside `libhelm4j`, but `DependencyRequest` exposes only list behavior |
-| Provider-specific properties                 | Accepted by `HelmClientOptions`, but unused by the native runtime                  |
 | Repository index, chart create, chart verify | Not exposed                                                                        |
 | Helm plugins                                 | Not exposed                                                                        |
 | Native distribution                          | Linux `libhelm4j.so` is built from source; no published platform artifacts         |

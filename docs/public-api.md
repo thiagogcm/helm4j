@@ -1,20 +1,11 @@
 # Public API
 
-`HelmClient` is the application entry point. A client is safe to share across threads and should be closed with try-with-resources.
+`HelmClient` is the entry point. Threads can share a client, and there is nothing to close.
 
 ```java
-try (var helm = HelmClient.create()) {
-  var result = helm.charts().lint(b -> b.chartPath(chartPath).strict(true));
-}
+var helm = HelmClient.create();
+var result = helm.charts().lint(b -> b.chartPath(chartPath).strict(true));
 ```
-
-## Client creation
-
-| Entry point                  | Use                                                                 |
-| ---------------------------- | ------------------------------------------------------------------- |
-| `HelmClient.create()`        | Load the first runtime found, with the environment of the Helm CLI  |
-| `HelmClient.create(options)` | Set the [client settings](#client-settings), inline or as an object |
-| `HelmClient.using(engine)`   | Use a supplied engine, usually in tests or alternate runtimes       |
 
 ## Client settings
 
@@ -23,9 +14,8 @@ Each client has its own settings, so one process can work with several clusters 
 ```java
 var connection = ClusterConnection.apiServer(url, token, certificateAuthority);
 
-try (var helm = HelmClient.create(b -> b.cluster(connection).storage(ReleaseStorage.configMaps()))) {
-  helm.releases().list(b -> b.namespace("apps"));
-}
+var helm = HelmClient.create(o -> o.cluster(connection).storage(ReleaseStorage.configMaps()));
+helm.releases().list(b -> b.namespace("apps"));
 ```
 
 | Option     | Selects                                           | Without it                                                             |
@@ -33,8 +23,6 @@ try (var helm = HelmClient.create(b -> b.cluster(connection).storage(ReleaseStor
 | `cluster`  | The Kubernetes cluster and the credentials for it | `KUBECONFIG` and the `HELM_KUBE*` environment variables, like the CLI  |
 | `storage`  | Where Helm keeps the releases                     | `HELM_DRIVER`, and otherwise Secrets                                   |
 | `files`    | The repository and registry files                 | The files of the Helm CLI, which `HELM_*` environment variables select |
-| `runtime`  | The runtime provider, by ID                       | The first one that `ServiceLoader` finds. The bundled ID is `native`   |
-| `property` | A setting of one specific runtime                 | The bundled runtime has none                                           |
 
 ### Cluster
 
@@ -63,7 +51,7 @@ A client keeps the token that it was created with. When the token changes, creat
 
 `HelmFiles.in(directory)` puts all files below one directory, which separates the repositories and registry logins of a client from the Helm CLI and from other clients. Use `HelmFiles.builder()` to set single paths. For a registry without a login of its own, Helm also looks in the configuration of Docker.
 
-## Namespaces
+## Operations
 
 Every request-based operation has two overloads: a `Consumer<Builder>` for inline configuration and a pre-built request for reuse.
 
@@ -143,13 +131,16 @@ Credentials, TLS, and repository lookup settings belong to `ChartSource`. Helm s
 
 `add` accepts a name that is already in use only with the same settings or with `forceUpdate(true)`. Helm4J and the Helm CLI share the repository file, and can change it at the same time.
 
-### Registries and system
+### Registries
 
-| Namespace      | Method    | Request          | Result           |
-| -------------- | --------- | ---------------- | ---------------- |
-| `registries()` | `login`   | `RegistryLogin`  | `RegistryResult` |
-| `registries()` | `logout`  | `RegistryLogout` | `RegistryResult` |
-| `system()`     | `version` | none             | `VersionInfo`    |
+| Method   | Request          | Result           |
+| -------- | ---------------- | ---------------- |
+| `login`  | `RegistryLogin`  | `RegistryResult` |
+| `logout` | `RegistryLogout` | `RegistryResult` |
+
+### Version
+
+`helm.version()` returns the versions of `libhelm4j`, Helm, and Go as `VersionInfo`.
 
 ## Results
 

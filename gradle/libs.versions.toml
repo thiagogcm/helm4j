@@ -13,17 +13,11 @@ versions-plugin = "0.67.0"
 [libraries]
 jackson-bom = { module = "tools.jackson:jackson-bom", version.ref = "jackson" }
 jackson-databind = { module = "tools.jackson.core:jackson-databind" }
-jackson-dataformat-yaml = { module = "tools.jackson.dataformat:jackson-dataformat-yaml" }
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
-junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
-junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
-junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 log4j-bom = { module = "org.apache.logging.log4j:log4j-bom", version.ref = "log4j2" }
-log4j-api = { module = "org.apache.logging.log4j:log4j-api" }
 log4j-core = { module = "org.apache.logging.log4j:log4j-core" }
 log4j-slf4j2-impl = { module = "org.apache.logging.log4j:log4j-slf4j2-impl" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
-spotless-gradlePlugin = { module = "com.diffplug.spotless:spotless-plugin-gradle", version.ref = "spotless" }
 
 [plugins]
 graalvmNative = { id = "org.graalvm.buildtools.native", version.ref = "graalvm-buildtools" }

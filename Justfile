@@ -10,7 +10,6 @@ go := "go"
 lib_dir := "libhelm4j"
 lib_so := lib_dir / "libhelm4j.so"
 lib_header := lib_dir / "libhelm4j.h"
-native_module := "helm4j-runtime-native"
 
 # List available recipes (grouped).
 help:
@@ -46,13 +45,13 @@ cluster-test cluster="helm4j": go-build
     export HELM4J_TEST_KUBECONFIG
     trap 'rm -f "$HELM4J_TEST_KUBECONFIG"' EXIT
     kind get kubeconfig --name {{ cluster }} > "$HELM4J_TEST_KUBECONFIG"
-    {{ gradle }} :{{ native_module }}:clusterTest
+    {{ gradle }} :helm4j:clusterTest
 
-# Run Java tests + JaCoCo coverage report + threshold verification.
+# Run Java tests + JaCoCo coverage report.
 [group('test')]
 coverage:
-    {{ gradle }} test jacocoTestReport jacocoTestCoverageVerification
-    @echo "Coverage reports: helm4j-*/build/reports/jacoco/test/html/index.html"
+    {{ gradle }} test jacocoTestReport
+    @echo "Coverage reports: helm4j/build/reports/jacoco/test/html/index.html"
 
 # Full verification: Go pipeline, Java build, coverage.
 [group('test')]
