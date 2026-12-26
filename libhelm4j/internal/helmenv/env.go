@@ -15,9 +15,18 @@ import (
 	"helm.sh/helm/v4/pkg/cli"
 	"helm.sh/helm/v4/pkg/downloader"
 	"helm.sh/helm/v4/pkg/getter"
+	"helm.sh/helm/v4/pkg/kube"
 
 	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 )
+
+// Kubernetes records which manager owns each field that Helm applies, and
+// rejects changes by another manager. Helm names the manager after the running
+// program by default. The name of the Helm CLI lets the library and the CLI
+// upgrade each other's releases.
+func init() {
+	kube.ManagedFieldsManager = "helm"
+}
 
 // Env bundles the Helm CLI settings and action configuration needed by
 // every Helm operation. Create one via [New].
