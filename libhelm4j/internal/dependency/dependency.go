@@ -30,6 +30,10 @@ type Options struct {
 	CaFile                string `json:"caFile,omitempty"`
 	Username              string `json:"username,omitempty"`
 	Password              string `json:"password,omitempty"`
+	// PassCredentialsAll sends Username and Password to every registry that the
+	// chart's dependencies name. Without it they reach none of them, because the
+	// chart, not the caller, chooses those registries.
+	PassCredentialsAll bool `json:"passCredentialsAll,omitempty"`
 }
 
 // Response is the top-level JSON payload returned across the FFM boundary.
@@ -107,7 +111,7 @@ func runBuildOrUpdate(chartPath string, opts Options, update bool, log *slog.Log
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}
 
-	regClient, err := helmenv.BuildRegistryClient(env.Settings, helmenv.RegistryOptions{
+	if err := env.ConnectRegistry(helmenv.RegistryOptions{
 		CertFile:              opts.CertFile,
 		KeyFile:               opts.KeyFile,
 		CaFile:                opts.CaFile,
@@ -115,9 +119,9 @@ func runBuildOrUpdate(chartPath string, opts Options, update bool, log *slog.Log
 		PlainHTTP:             opts.PlainHTTP,
 		Username:              opts.Username,
 		Password:              opts.Password,
-	})
-	if err != nil {
-		return "", fmt.Errorf("registry client: %w", err)
+		PassCredentialsAll:    opts.PassCredentialsAll,
+	}); err != nil {
+		return "", err
 	}
 
 	var buf bytes.Buffer
@@ -127,7 +131,7 @@ func runBuildOrUpdate(chartPath string, opts Options, update bool, log *slog.Log
 		Keyring:          opts.Keyring,
 		SkipUpdate:       opts.SkipRefresh,
 		Getters:          getter.Getters(),
-		RegistryClient:   regClient,
+		RegistryClient:   env.Config.RegistryClient,
 		RepositoryConfig: env.Settings.RepositoryConfig,
 		RepositoryCache:  env.Settings.RepositoryCache,
 		ContentCache:     env.Settings.ContentCache,
@@ -135,11 +139,7 @@ func runBuildOrUpdate(chartPath string, opts Options, update bool, log *slog.Log
 	}
 
 	if opts.Verify {
-		if update {
-			man.Verify = downloader.VerifyAlways
-		} else {
-			man.Verify = downloader.VerifyIfPossible
-		}
+		man.Verify = downloader.VerifyAlways
 	}
 
 	if update {

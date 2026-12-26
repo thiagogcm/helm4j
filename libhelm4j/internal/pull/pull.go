@@ -42,19 +42,13 @@ func Run(chartRef string, opts Options) (string, error) {
 
 	log.Debug("running helm pull")
 
-	env, err := helmenv.New()
+	env, err := helmenv.NewForChart("", chartRef, opts.ChartPathOpts)
 	if err != nil {
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}
 
-	regClient, err := helmenv.BuildRegistryClient(env.Settings, opts.ChartPathOpts.RegistryOptions())
-	if err != nil {
-		return "", fmt.Errorf("registry client: %w", err)
-	}
-
 	client := action.NewPull(action.WithConfig(env.Config))
 	client.Settings = env.Settings
-	client.SetRegistryClient(regClient)
 
 	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions)
 	client.Devel = opts.Devel

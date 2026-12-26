@@ -3,9 +3,8 @@ package helmenv
 import (
 	"crypto/tls"
 	"net/http"
+	"net/http/httptest"
 	"testing"
-
-	"helm.sh/helm/v4/pkg/registry"
 )
 
 func TestBuildTLSConfigSetsModernDefaults(t *testing.T) {
@@ -36,43 +35,19 @@ func TestBuildTLSConfigRequiresCertificatePair(t *testing.T) {
 	}
 }
 
-func TestUnwrapHTTPTransportReturnsUnderlyingTransport(t *testing.T) {
-	base := &http.Transport{}
+func TestNewTLSTransportAppliesConfigBehindHelmWrappers(t *testing.T) {
+	for _, debug := range []bool{false, true} {
+		transport, err := newTLSTransport(debug, RegistryOptions{InsecureSkipTLSVerify: true})
+		if err != nil {
+			t.Fatalf("debug=%t: %v", debug, err)
+		}
 
-	resolved, err := unwrapHTTPTransport(base)
-	if err != nil {
-		t.Fatalf("unwrap base transport: %v", err)
+		server := httptest.NewTLSServer(http.NotFoundHandler())
+		response, err := (&http.Client{Transport: transport}).Get(server.URL)
+		if err != nil {
+			t.Fatalf("debug=%t: expected the self-signed certificate to be accepted: %v", debug, err)
+		}
+		response.Body.Close()
+		server.Close()
 	}
-	if resolved != base {
-		t.Fatal("expected base transport to be returned")
-	}
-
-	wrapped := &registry.LoggingTransport{RoundTripper: base}
-	resolved, err = unwrapHTTPTransport(wrapped)
-	if err != nil {
-		t.Fatalf("unwrap wrapped transport: %v", err)
-	}
-	if resolved != base {
-		t.Fatal("expected wrapped transport to resolve to base transport")
-	}
-}
-
-func TestUnwrapHTTPTransportFallsBackForUnsupportedTransport(t *testing.T) {
-	// Unknown transport types produce a warning log and fall back to a clone of
-	// http.DefaultTransport, allowing TLS injection to proceed rather than hard-failing.
-	resolved, err := unwrapHTTPTransport(roundTripperFunc(func(*http.Request) (*http.Response, error) {
-		return nil, nil
-	}))
-	if err != nil {
-		t.Fatalf("unexpected error on unsupported transport: %v", err)
-	}
-	if resolved == nil {
-		t.Fatal("expected a non-nil fallback transport")
-	}
-}
-
-type roundTripperFunc func(*http.Request) (*http.Response, error)
-
-func (fn roundTripperFunc) RoundTrip(request *http.Request) (*http.Response, error) {
-	return fn(request)
 }
