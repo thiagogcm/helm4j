@@ -95,11 +95,10 @@ public final class HelmClient implements AutoCloseable {
     }
     return loaded
         .findFirst()
-        .orElseThrow(
-            () ->
-                new HelmRuntimeException(
-                    "No HelmEngineProvider found on the module path. Add the"
-                        + " helm4j-runtime-native module."));
+        .orElseThrow(() ->
+            new HelmRuntimeException(
+                "No HelmEngineProvider found on the module path. Add the"
+                    + " helm4j-runtime-native module."));
   }
 
   public ReleasesClient releases() {
