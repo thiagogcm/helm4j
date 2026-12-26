@@ -3,11 +3,16 @@
 package lint
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
+	"path/filepath"
 	"strings"
 
 	"helm.sh/helm/v4/pkg/action"
+	"helm.sh/helm/v4/pkg/chart/v2/lint/support"
+	"helm.sh/helm/v4/pkg/cli"
 
 	"github.com/thiagogcm/libhelm4j/internal/bridge"
 	"github.com/thiagogcm/libhelm4j/internal/helmlog"
@@ -51,38 +56,48 @@ func Run(chartPath string, opts Options) (string, error) {
 
 	client := action.NewLint()
 	client.Strict = opts.Strict
-	client.Quiet = opts.Quiet
-	client.WithSubcharts = opts.WithSubcharts
+	client.Namespace = cli.New().Namespace()
 
 	vals := opts.Values
 	if vals == nil {
 		vals = make(map[string]any)
 	}
 
-	result := client.Run([]string{chartPath}, vals)
-
-	var messages []Message
-	for _, msg := range result.Messages {
-		messages = append(messages, Message{
-			Severity: mapSeverity(msg.Severity),
-			Message:  msg.Err.Error(),
-		})
-	}
-
-	failedCount := 0
-	for _, e := range result.Errors {
-		if e != nil {
-			failedCount++
+	paths := []string{chartPath}
+	if opts.WithSubcharts {
+		subcharts, err := findSubcharts(chartPath)
+		if err != nil {
+			return "", fmt.Errorf("find subcharts: %w", err)
 		}
+		paths = append(paths, subcharts...)
 	}
 
-	// Helm v4's lint.Result only carries TotalChartsLinted; "tested" mirrors that
-	// figure so the Java LintResult exposes both counters without parity drift.
-	resp := Response{
-		Messages:     messages,
-		TotalCharts:  result.TotalChartsLinted,
-		ChartsTested: result.TotalChartsLinted,
-		ChartsFailed: failedCount,
+	resp := Response{TotalCharts: len(paths)}
+	for _, path := range paths {
+		result := client.Run([]string{path}, vals)
+		resp.ChartsTested += result.TotalChartsLinted
+		if len(result.Errors) > 0 {
+			resp.ChartsFailed++
+		}
+		for _, msg := range result.Messages {
+			if opts.Quiet && msg.Severity <= support.InfoSev {
+				continue
+			}
+			resp.Messages = append(resp.Messages, Message{
+				Severity: mapSeverity(msg.Severity),
+				Message:  msg.Err.Error(),
+			})
+		}
+		// The errors of a chart that Helm could lint are among its messages. A
+		// chart that Helm could not read has only errors.
+		if len(result.Messages) == 0 {
+			for _, err := range result.Errors {
+				resp.Messages = append(resp.Messages, Message{
+					Severity: mapSeverity(support.ErrorSev),
+					Message:  err.Error(),
+				})
+			}
+		}
 	}
 
 	out, err := bridge.MarshalJSON(resp)
@@ -90,19 +105,37 @@ func Run(chartPath string, opts Options) (string, error) {
 		return "", err
 	}
 
-	log.Debug("helm lint completed", slog.Int("messages", len(messages)))
+	log.Debug("helm lint completed", slog.Int("messages", len(resp.Messages)))
 	return out, nil
+}
+
+// findSubcharts returns the paths of the charts below the charts/ directory of
+// chartPath, both unpacked and archived.
+func findSubcharts(chartPath string) ([]string, error) {
+	var subcharts []string
+	err := filepath.WalkDir(filepath.Join(chartPath, "charts"), func(path string, entry fs.DirEntry, err error) error {
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return nil
+		case err != nil:
+			return err
+		case entry.Name() == "Chart.yaml":
+			subcharts = append(subcharts, filepath.Dir(path))
+		case strings.HasSuffix(path, ".tgz"), strings.HasSuffix(path, ".tar.gz"):
+			subcharts = append(subcharts, path)
+		}
+		return nil
+	})
+	return subcharts, err
 }
 
 func mapSeverity(severity int) string {
 	switch severity {
-	case 0:
-		return "UNKNOWN"
-	case 1:
+	case support.InfoSev:
 		return "INFO"
-	case 2:
+	case support.WarningSev:
 		return "WARNING"
-	case 3:
+	case support.ErrorSev:
 		return "ERROR"
 	default:
 		return "UNKNOWN"
