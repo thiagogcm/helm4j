@@ -50,8 +50,7 @@ func Run(chartRef string, opts Options) (string, error) {
 	client := action.NewPull(action.WithConfig(env.Config))
 	client.Settings = env.Settings
 
-	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions)
-	client.Devel = opts.Devel
+	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions, chartRef)
 
 	// Pull-specific
 	client.Untar = opts.Untar

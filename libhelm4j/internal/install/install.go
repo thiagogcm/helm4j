@@ -97,7 +97,7 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 
 	// --- configure the install action ---
 	client := action.NewInstall(env.Config)
-	applyOptions(client, opts)
+	applyOptions(client, chartRef, opts)
 
 	// Use NameAndChart to handle generateName, nameTemplate, and mutual
 	// exclusion validations exactly like the Helm CLI.
@@ -108,14 +108,14 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 	client.ReleaseName = name
 
 	// --- locate and load the chart ---
-	chartPath, ch, err := helmenv.LocateAndLoadChart(chartRef, client.Version, client.Devel, env.Settings, client)
+	chartPath, ch, err := helmenv.LocateAndLoadChart(chartRef, env.Settings, client)
 	if err != nil {
 		log.Warn("failed to locate or load chart", slog.Any("error", err))
 		return "", err
 	}
 
 	// --- dependency preflight ---
-	ch, err = helmenv.EnsureDependencies(env, ch, chartPath, chartRef, client.Version, client.Devel, opts.DependencyUpdate, client)
+	ch, err = helmenv.EnsureDependencies(env, ch, chartPath, chartRef, opts.DependencyUpdate, client)
 	if err != nil {
 		return "", err
 	}
@@ -166,12 +166,11 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 
 // applyOptions maps [Options] fields onto the Helm SDK [action.Install]
 // client, mirroring the approach used by show.applyOptions.
-func applyOptions(client *action.Install, opts Options) {
+func applyOptions(client *action.Install, chartRef string, opts Options) {
 	// ChartPathOptions
-	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions)
+	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions, chartRef)
 
 	// Install-specific flags
-	client.Devel = opts.Devel
 	client.Namespace = opts.Namespace
 	client.CreateNamespace = opts.CreateNamespace
 	client.WaitForJobs = opts.WaitForJobs

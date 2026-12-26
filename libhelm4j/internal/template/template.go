@@ -70,9 +70,9 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 	client := action.NewInstall(env.Config)
 	client.ReleaseName = releaseName
 	client.DryRunStrategy = action.DryRunStrategy("client")
-	applyOptions(client, opts)
+	applyOptions(client, chartRef, opts)
 
-	_, ch, err := helmenv.LocateAndLoadChart(chartRef, client.Version, client.Devel, env.Settings, client)
+	_, ch, err := helmenv.LocateAndLoadChart(chartRef, env.Settings, client)
 	if err != nil {
 		return "", err
 	}
@@ -107,10 +107,9 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 	return result, nil
 }
 
-func applyOptions(client *action.Install, opts Options) {
-	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions)
+func applyOptions(client *action.Install, chartRef string, opts Options) {
+	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions, chartRef)
 
-	client.Devel = opts.Devel
 	client.Namespace = opts.Namespace
 	client.Description = opts.Description
 	client.SkipCRDs = opts.SkipCRDs

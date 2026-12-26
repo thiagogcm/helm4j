@@ -95,15 +95,15 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 	}
 
 	client := action.NewUpgrade(env.Config)
-	applyOptions(client, opts)
+	applyOptions(client, chartRef, opts)
 
-	chartPath, ch, err := helmenv.LocateAndLoadChart(chartRef, client.Version, client.Devel, env.Settings, client)
+	chartPath, ch, err := helmenv.LocateAndLoadChart(chartRef, env.Settings, client)
 	if err != nil {
 		return "", err
 	}
 
 	// --- dependency preflight ---
-	ch, err = helmenv.EnsureDependencies(env, ch, chartPath, chartRef, client.Version, client.Devel, opts.DependencyUpdate, client)
+	ch, err = helmenv.EnsureDependencies(env, ch, chartPath, chartRef, opts.DependencyUpdate, client)
 	if err != nil {
 		return "", err
 	}
@@ -197,7 +197,6 @@ func mapUpgradeToInstall(inst *action.Install, upgrade *action.Upgrade, opts Opt
 	inst.DryRunStrategy = upgrade.DryRunStrategy
 	inst.WaitStrategy = upgrade.WaitStrategy
 	inst.WaitForJobs = upgrade.WaitForJobs
-	inst.Devel = upgrade.Devel
 	inst.Namespace = upgrade.Namespace
 	inst.Timeout = upgrade.Timeout
 	inst.Description = upgrade.Description
@@ -211,10 +210,9 @@ func mapUpgradeToInstall(inst *action.Install, upgrade *action.Upgrade, opts Opt
 	inst.CreateNamespace = true
 }
 
-func applyOptions(client *action.Upgrade, opts Options) {
-	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions)
+func applyOptions(client *action.Upgrade, chartRef string, opts Options) {
+	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions, chartRef)
 
-	client.Devel = opts.Devel
 	client.Namespace = opts.Namespace
 	client.Install = opts.Install
 	client.WaitForJobs = opts.WaitForJobs
