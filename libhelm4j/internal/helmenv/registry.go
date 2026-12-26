@@ -46,6 +46,16 @@ func (e *Env) ConnectRegistry(opts RegistryOptions) error {
 	return nil
 }
 
+// ConnectChartRegistry installs a registry client that can fetch chartRef using
+// the settings in chart.
+func (e *Env) ConnectChartRegistry(chartRef string, chart ChartPathOpts) error {
+	opts, err := chart.registryOptions(chartRef)
+	if err != nil {
+		return err
+	}
+	return e.ConnectRegistry(opts)
+}
+
 func (e *Env) buildRegistryClient(opts RegistryOptions) (*registry.Client, error) {
 	out := opts.Out
 	if out == nil {

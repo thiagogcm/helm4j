@@ -115,16 +115,7 @@ class NativeRuntimeSmokeTest {
                 TemplateRequest.builder().releaseName("demo").chart(ChartRef.local(chart)).build());
 
     assertTrue(rendered.manifest().contains("namespace: default"), rendered::manifest);
-    assertEquals("default", dryRunInstall(engine).namespace());
-  }
-
-  @Test
-  void usesTheKubeContextOfTheEngine() {
-    var config = new HelmEngineConfig("team-a", Map.of());
-
-    try (var teamEngine = new FfmHelmEngineProvider().create(config)) {
-      assertEquals("team-a", dryRunInstall(teamEngine).namespace());
-    }
+    assertEquals("default", dryRunInstall().namespace());
   }
 
   @Test
@@ -142,7 +133,7 @@ class NativeRuntimeSmokeTest {
     assertTrue(dependencies.output().contains("no dependencies"), dependencies::output);
   }
 
-  private Release dryRunInstall(HelmEngine engine) {
+  private Release dryRunInstall() {
     return engine
         .releases()
         .install(

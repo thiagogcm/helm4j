@@ -3,7 +3,9 @@
 package helmtest
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io"
 	"maps"
@@ -31,28 +33,66 @@ import (
 // make current.
 const OtherContext = "other"
 
-// UseCluster points Helm at an API server that reports its version and stores
-// secrets, which is enough for the operations on stored releases and for charts
-// without resources. namespace is the one of the current kubeconfig context. A second context, [OtherContext],
-// selects the namespace of the same name.
-func UseCluster(t *testing.T, namespace string) {
+// Cluster is an API server that reports its version and stores secrets, which
+// is enough for the operations on stored releases and for charts without
+// resources.
+type Cluster struct {
+	URL string
+	// Token is the only credential that the server accepts.
+	Token string
+	// CertificateAuthority holds the PEM certificate of the server.
+	CertificateAuthority string
+}
+
+// UseCluster starts a [Cluster] and points Helm at it. namespace is the one of
+// the current kubeconfig context. A second context, [OtherContext], selects the
+// namespace of the same name.
+func UseCluster(t *testing.T, namespace string) Cluster {
 	t.Helper()
-	server := httptest.NewServer(newAPI())
+	const token = "test-token"
+	server := httptest.NewTLSServer(requireToken(token, newAPI()))
 	t.Cleanup(server.Close)
+	cluster := Cluster{
+		URL:   server.URL,
+		Token: token,
+		CertificateAuthority: string(pem.EncodeToMemory(&pem.Block{
+			Type:  "CERTIFICATE",
+			Bytes: server.Certificate().Raw,
+		})),
+	}
 
 	kubeconfig := filepath.Join(t.TempDir(), "kubeconfig")
-	WriteFile(t, kubeconfig, fmt.Sprintf(`apiVersion: v1
-kind: Config
-current-context: test
-contexts:
-  - {name: test, context: {cluster: test, namespace: %s}}
-  - {name: %[2]s, context: {cluster: test, namespace: %[2]s}}
-clusters: [{name: test, cluster: {server: %[3]q}}]
-`, namespace, OtherContext, server.URL))
+	WriteFile(t, kubeconfig, cluster.Kubeconfig(namespace))
 	t.Setenv("KUBECONFIG", kubeconfig)
+	t.Setenv("KUBECACHEDIR", t.TempDir())
 	t.Setenv("HELM_DRIVER", "secret")
 	t.Setenv("HELM_NAMESPACE", "")
 	t.Setenv("HELM_KUBECONTEXT", "")
+	return cluster
+}
+
+// Kubeconfig returns a kubeconfig for the cluster with the contexts that
+// [UseCluster] describes.
+func (c Cluster) Kubeconfig(namespace string) string {
+	return fmt.Sprintf(`apiVersion: v1
+kind: Config
+current-context: test
+contexts:
+  - {name: test, context: {cluster: test, user: test, namespace: %s}}
+  - {name: %[2]s, context: {cluster: test, user: test, namespace: %[2]s}}
+clusters: [{name: test, cluster: {server: %[3]q, certificate-authority-data: %[4]s}}]
+users: [{name: test, user: {token: %[5]s}}]
+`, namespace, OtherContext, c.URL, base64.StdEncoding.EncodeToString([]byte(c.CertificateAuthority)), c.Token)
+}
+
+func requireToken(token string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+token {
+			http.Error(w, "wrong token", http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Release returns a revision of a release for [Store].

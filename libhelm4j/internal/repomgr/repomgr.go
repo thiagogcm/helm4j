@@ -40,6 +40,8 @@ var deprecatedRepos = map[string]string{
 
 // AddOptions captures the parameters for helm repo add.
 type AddOptions struct {
+	helmenv.ClientOpts
+
 	Name                  string `json:"name"`
 	URL                   string `json:"url"`
 	Username              string `json:"username,omitempty"`
@@ -57,16 +59,21 @@ type AddOptions struct {
 // UpdateOptions captures the parameters for helm repo update.
 // An empty Names slice means "update all repositories".
 type UpdateOptions struct {
+	helmenv.ClientOpts
+
 	Names   []string `json:"names,omitempty"`
 	Timeout string   `json:"timeout,omitempty"`
 }
 
-// ListOptions is intentionally empty; it exists so that every repomgr
-// operation can use bridge.ParseOptions[T] consistently.
-type ListOptions struct{}
+// ListOptions captures the parameters for helm repo list.
+type ListOptions struct {
+	helmenv.ClientOpts
+}
 
 // RemoveOptions captures the parameters for helm repo remove.
 type RemoveOptions struct {
+	helmenv.ClientOpts
+
 	Names []string `json:"names"`
 }
 
@@ -141,10 +148,7 @@ func Add(opts AddOptions) (AddResponse, error) {
 		}
 	}
 
-	env, err := helmenv.New()
-	if err != nil {
-		return AddResponse{}, fmt.Errorf("bootstrap helm: %w", err)
-	}
+	env := helmenv.New(opts.ClientOpts)
 
 	entry := &repo.Entry{
 		Name:                  opts.Name,
@@ -215,10 +219,7 @@ func Update(opts UpdateOptions) (UpdateResponse, error) {
 	log := helmlog.Logger()
 	log.Debug("running helm repo update", slog.Any("names", opts.Names))
 
-	env, err := helmenv.New()
-	if err != nil {
-		return UpdateResponse{}, fmt.Errorf("bootstrap helm: %w", err)
-	}
+	env := helmenv.New(opts.ClientOpts)
 
 	repoFile, err := loadRepoFile(env.Settings.RepositoryConfig)
 	if err != nil {
@@ -254,14 +255,11 @@ func Update(opts UpdateOptions) (UpdateResponse, error) {
 // ---------------------------------------------------------------------------
 
 // List returns every configured chart repository.
-func List(_ ListOptions) (ListResponse, error) {
+func List(opts ListOptions) (ListResponse, error) {
 	log := helmlog.Logger()
 	log.Debug("running helm repo list")
 
-	env, err := helmenv.New()
-	if err != nil {
-		return ListResponse{}, fmt.Errorf("bootstrap helm: %w", err)
-	}
+	env := helmenv.New(opts.ClientOpts)
 
 	repoFile, err := loadRepoFile(env.Settings.RepositoryConfig)
 	if err != nil {
@@ -292,10 +290,7 @@ func Remove(opts RemoveOptions) (RemoveResponse, error) {
 		return RemoveResponse{}, errors.New("at least one repository name is required")
 	}
 
-	env, err := helmenv.New()
-	if err != nil {
-		return RemoveResponse{}, fmt.Errorf("bootstrap helm: %w", err)
-	}
+	env := helmenv.New(opts.ClientOpts)
 
 	if err := updateRepoFile(env.Settings.RepositoryConfig, func(repoFile *repo.File) error {
 		if len(repoFile.Repositories) == 0 {

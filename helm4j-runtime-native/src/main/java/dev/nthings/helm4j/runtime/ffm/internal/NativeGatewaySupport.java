@@ -3,6 +3,7 @@ package dev.nthings.helm4j.runtime.ffm.internal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,15 +29,15 @@ final class NativeGatewaySupport {
 
   private final HelmBridge bridge;
   private final ObjectMapper mapper;
-  private final @Nullable String kubeContext;
+  private final Map<String, Object> clientOptions;
 
   /**
-   * @param kubeContext the kubeconfig context to work with, or {@code null} for the current one
+   * @param clientOptions the settings of the client, which go along with every operation
    */
-  NativeGatewaySupport(HelmBridge bridge, ObjectMapper mapper, @Nullable String kubeContext) {
+  NativeGatewaySupport(HelmBridge bridge, ObjectMapper mapper, Map<String, Object> clientOptions) {
     this.bridge = Objects.requireNonNull(bridge, "bridge");
     this.mapper = Objects.requireNonNull(mapper, "mapper");
-    this.kubeContext = kubeContext;
+    this.clientOptions = Map.copyOf(clientOptions);
   }
 
   /** Invokes the bridge, parses the JSON envelope, and returns it without inspecting for errors. */
@@ -64,20 +65,12 @@ final class NativeGatewaySupport {
     }
   }
 
-  /** Encodes the options of an operation that depends on the Kubernetes cluster. */
-  byte[] toClusterJsonBytes(Map<String, Object> payload, String operation) {
-    if (kubeContext != null) {
-      payload.put("kubeContext", kubeContext);
-    }
-    return toJsonBytes(payload, operation);
-  }
-
-  byte[] toJsonBytes(Map<String, Object> payload, String operation) {
-    if (payload.isEmpty()) {
-      return EMPTY_JSON_OBJECT;
-    }
+  /** Encodes the options of an operation together with the settings of the client. */
+  byte[] toJsonBytes(Map<String, Object> operationOptions, String operation) {
+    var options = new LinkedHashMap<>(clientOptions);
+    options.putAll(operationOptions);
     try {
-      return mapper.writeValueAsBytes(payload);
+      return mapper.writeValueAsBytes(options);
     } catch (JacksonException error) {
       throw runtimeFailure("encodeOptions", operation, "Failed to encode native options", error);
     }
@@ -94,8 +87,6 @@ final class NativeGatewaySupport {
     }
     return value;
   }
-
-  private static final byte[] EMPTY_JSON_OBJECT = {'{', '}'};
 
   private JsonNode parse(byte[] payload, String operation) {
     try {

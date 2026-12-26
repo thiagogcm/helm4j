@@ -2,6 +2,8 @@ package list
 
 import (
 	"encoding/json/v2"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -28,7 +30,7 @@ func TestRunSelectsReleases(t *testing.T) {
 	}{
 		"current namespace":           {Options{}, []string{"deployed", "failed", "upgrading"}},
 		"named namespace":             {Options{ClusterOpts: helmenv.ClusterOpts{Namespace: "team-b"}}, []string{"other"}},
-		"named context":               {Options{ClusterOpts: helmenv.ClusterOpts{KubeContext: helmtest.OtherContext}}, []string{"remote"}},
+		"named context":               {Options{ClusterOpts: inCluster(helmenv.Cluster{Context: helmtest.OtherContext})}, []string{"remote"}},
 		"all namespaces":              {Options{AllNamespaces: true}, []string{"deployed", "failed", "other", "remote", "upgrading"}},
 		"one state":                   {Options{States: []string{"failed"}}, []string{"failed"}},
 		"several states":              {Options{States: []string{"failed", "deployed"}}, []string{"deployed", "failed"}},
@@ -37,22 +39,88 @@ func TestRunSelectsReleases(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			result, err := Run(tc.opts)
-			if err != nil {
-				t.Fatalf("list: %v", err)
-			}
-			var response Response
-			if err := json.Unmarshal([]byte(result), &response); err != nil {
-				t.Fatalf("decode response: %v", err)
-			}
-			var got []string
-			for _, rel := range response.Releases {
-				got = append(got, rel.Name)
-			}
-			if !slices.Equal(got, tc.want) {
-				t.Errorf("releases = %v, want %v", got, tc.want)
-			}
+			assertReleases(t, tc.opts, tc.want...)
 		})
+	}
+}
+
+func TestRunConnectsWithTheSettingsOfTheClient(t *testing.T) {
+	cluster := helmtest.UseCluster(t, "team-a")
+	helmtest.Store(t, "team-a", helmtest.Release("current", 1, common.StatusDeployed))
+	helmtest.Store(t, helmtest.OtherContext, helmtest.Release("remote", 1, common.StatusDeployed))
+	helmtest.Store(t, "default", helmtest.Release("default", 1, common.StatusDeployed))
+	content := cluster.Kubeconfig("team-a")
+	file := filepath.Join(t.TempDir(), "kubeconfig")
+	helmtest.WriteFile(t, file, content)
+
+	// Settings of the client must win over all of these.
+	for name, value := range map[string]string{
+		"KUBECONFIG":                        filepath.Join(t.TempDir(), "missing"),
+		"HELM_DRIVER":                       "memory",
+		"HELM_NAMESPACE":                    "team-b",
+		"HELM_KUBECONTEXT":                  "missing",
+		"HELM_KUBEAPISERVER":                "https://localhost:1",
+		"HELM_KUBETOKEN":                    "wrong",
+		"HELM_KUBECAFILE":                   "missing.pem",
+		"HELM_KUBETLS_SERVER_NAME":          "wrong",
+		"HELM_KUBEASUSER":                   "somebody",
+		"HELM_KUBEINSECURE_SKIP_TLS_VERIFY": "true",
+	} {
+		t.Setenv(name, value)
+	}
+
+	tests := map[string]struct {
+		cluster helmenv.Cluster
+		want    string
+	}{
+		"kubeconfig file":               {helmenv.Cluster{Kubeconfig: file}, "current"},
+		"context of kubeconfig file":    {helmenv.Cluster{Kubeconfig: file, Context: helmtest.OtherContext}, "remote"},
+		"kubeconfig content":            {helmenv.Cluster{KubeconfigContent: content}, "current"},
+		"context of kubeconfig content": {helmenv.Cluster{KubeconfigContent: content, Context: helmtest.OtherContext}, "remote"},
+		"API server": {helmenv.Cluster{
+			Server:               cluster.URL,
+			Token:                cluster.Token,
+			CertificateAuthority: cluster.CertificateAuthority,
+		}, "default"},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			opts := inCluster(tc.cluster)
+			opts.Storage = &helmenv.Storage{Driver: "secret"}
+			assertReleases(t, Options{ClusterOpts: opts}, tc.want)
+		})
+	}
+}
+
+func TestRunAcceptsSeveralKubeconfigFiles(t *testing.T) {
+	helmtest.UseCluster(t, "team-a")
+	helmtest.Store(t, "team-a", helmtest.Release("current", 1, common.StatusDeployed))
+	files := []string{filepath.Join(t.TempDir(), "missing"), os.Getenv("KUBECONFIG")}
+	t.Setenv("KUBECONFIG", strings.Join(files, string(filepath.ListSeparator)))
+
+	assertReleases(t, Options{}, "current")
+}
+
+func inCluster(cluster helmenv.Cluster) helmenv.ClusterOpts {
+	return helmenv.ClusterOpts{ClientOpts: helmenv.ClientOpts{Cluster: &cluster}}
+}
+
+func assertReleases(t *testing.T, opts Options, want ...string) {
+	t.Helper()
+	result, err := Run(opts)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	var response Response
+	if err := json.Unmarshal([]byte(result), &response); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	var got []string
+	for _, rel := range response.Releases {
+		got = append(got, rel.Name)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("releases = %v, want %v", got, want)
 	}
 }
 

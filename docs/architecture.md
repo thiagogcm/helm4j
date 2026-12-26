@@ -26,7 +26,7 @@ architecture-beta
 
 | Project                 | JPMS module                      | Responsibility                                                               |
 | ----------------------- | -------------------------------- | ---------------------------------------------------------------------------- |
-| `helm4j-model`          | `dev.nthings.helm4j.model`       | Requests, results, value types, enums, and exceptions                        |
+| `helm4j-model`          | `dev.nthings.helm4j.model`       | Requests, results, client settings, and exceptions                           |
 | `helm4j-spi`            | `dev.nthings.helm4j.spi`         | `HelmEngine`, provider discovery contract, and five domain gateways          |
 | `helm4j-client`         | `dev.nthings.helm4j`             | `HelmClient`, options, result capture, and namespace clients                 |
 | `helm4j-runtime-native` | `dev.nthings.helm4j.runtime.ffm` | FFM bindings, JSON mapping, native library lookup, and the `native` provider |
@@ -78,6 +78,13 @@ Update the file in the same change. A missing entry works on the JVM and fails o
 
 A native image flattens modules onto the class path. Applications must therefore build it with `--enable-native-access=ALL-UNNAMED`. The image loads `libhelm4j.so` at run time through the same [lookup order](#native-library-lookup) as the JVM.
 
-## Current configuration boundary
+## Client settings
 
-`HelmClientOptions` separates provider selection from engine configuration. The client consumes `runtime` during discovery. The native provider sends `kubeContext` with each operation that depends on the cluster, so clients for different contexts can work side by side in one process. It ignores custom properties. For everything else, Helm uses its normal environment.
+The client consumes `runtime` during [discovery](#provider-lifecycle) and passes the other [client settings](public-api.md#client-settings) to the provider as `HelmEngineConfig`. A provider must reject a cluster, storage, or file setting that it cannot honor, because it decides which releases an operation changes.
+
+`libhelm4j` keeps no client. The native provider sends the settings with every operation, next to the options of the request, and Go builds a new Helm environment from them. Two things outlive an operation:
+
+- the files that `HelmFiles` or the environment names; and
+- one connection pool for each SQL connection string and namespace, because Helm cannot close the pool that it opens.
+
+For a client with a `cluster` setting, `libhelm4j` creates the Kubernetes clients itself instead of through Helm's settings, which always mix in environment variables. It keeps the API discovery of such a cluster in memory for one operation.

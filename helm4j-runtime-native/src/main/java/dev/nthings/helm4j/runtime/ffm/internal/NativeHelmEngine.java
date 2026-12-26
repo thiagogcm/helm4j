@@ -28,7 +28,7 @@ public final class NativeHelmEngine implements HelmEngine {
     Objects.requireNonNull(bridge, "bridge");
     Objects.requireNonNull(mapper, "mapper");
     Objects.requireNonNull(config, "config");
-    var support = new NativeGatewaySupport(bridge, mapper, config.kubeContext());
+    var support = new NativeGatewaySupport(bridge, mapper, NativeOptions.client(config));
     this.repositories = new NativeRepositoryGateway(support);
     this.registries = new NativeRegistryGateway(support);
     this.charts = new NativeChartGateway(support);

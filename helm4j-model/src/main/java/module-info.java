@@ -11,6 +11,7 @@ module dev.nthings.helm4j.model {
 
   exports dev.nthings.helm4j.auth;
   exports dev.nthings.helm4j.chart;
+  exports dev.nthings.helm4j.config;
   exports dev.nthings.helm4j.release;
   exports dev.nthings.helm4j.repository;
   exports dev.nthings.helm4j.registry;

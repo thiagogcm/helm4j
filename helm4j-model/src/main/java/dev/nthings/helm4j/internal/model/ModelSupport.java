@@ -1,5 +1,6 @@
 package dev.nthings.helm4j.internal.model;
 
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,6 +19,11 @@ public final class ModelSupport {
       return null;
     }
     return value.strip();
+  }
+
+  /** Makes a path independent of the working directory. */
+  public static @Nullable Path normalizePath(@Nullable Path value) {
+    return value == null ? null : value.toAbsolutePath().normalize();
   }
 
   /** Validates a required non-blank string and returns it stripped of surrounding whitespace. */

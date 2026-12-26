@@ -45,10 +45,11 @@ func Run(opts Options) (string, error) {
 		return "", err
 	}
 
-	env, err := helmenv.NewWithOptions(helmenv.Options{
-		ClusterOpts:   opts.ClusterOpts,
-		AllNamespaces: opts.AllNamespaces,
-	})
+	connect := helmenv.NewForCluster
+	if opts.AllNamespaces {
+		connect = helmenv.NewForAllNamespaces
+	}
+	env, err := connect(opts.ClusterOpts)
 	if err != nil {
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}

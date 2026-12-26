@@ -28,6 +28,8 @@ var ErrNoRepositoriesConfigured = errors.New("no repositories configured")
 
 // Options captures the options for helm search operations.
 type Options struct {
+	helmenv.ClientOpts
+
 	Keyword        string `json:"keyword,omitempty"`
 	Regexp         bool   `json:"regexp,omitempty"`
 	Versions       bool   `json:"versions,omitempty"`
@@ -68,10 +70,7 @@ func runRepo(opts Options) ([]Result, error) {
 		slog.Bool("failOnNoResult", opts.FailOnNoResult),
 	)
 
-	env, err := helmenv.New()
-	if err != nil {
-		return nil, fmt.Errorf("bootstrap helm: %w", err)
-	}
+	env := helmenv.New(opts.ClientOpts)
 
 	// Build a search index using the upstream search package.
 	rf, repoURLByName, err := loadRepoIndex(env.Settings.RepositoryConfig)

@@ -22,6 +22,8 @@ The API covers:
 
 **Helm semantics:** Helm4j follows Helm's concepts and behavior rather than introducing a separate release or chart model.
 
+**Settings for each client:** The cluster, its credentials, the release storage, and Helm's files are options of the client. One application can manage several clusters without changing its environment.
+
 **Application-focused scope:** The project concentrates on Helm capabilities useful inside applications. Shell-oriented features such as command completion are intentionally out of scope.
 
 ## Current limitations
@@ -31,6 +33,5 @@ Helm4j is experimental and has not been thoroughly tested. Its API, behavior, an
 - Artifacts are not published and must currently be built from source.
 - The available runtime supports Linux only and requires Java 25+.
 - Compatibility currently targets Helm v4.
-- Selecting a Kubernetes context through the client is not yet supported; operations use the normal active context.
 - Chart dependency support is limited to listing dependencies.
 - Chart creation and verification, repository indexing, and Helm plugins are not exposed.

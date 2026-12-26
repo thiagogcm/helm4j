@@ -1,5 +1,6 @@
 package dev.nthings.helm4j.runtime.ffm.internal;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -17,6 +18,14 @@ import dev.nthings.helm4j.chart.SearchCharts;
 import dev.nthings.helm4j.chart.SearchHub;
 import dev.nthings.helm4j.chart.ShowRequest;
 import dev.nthings.helm4j.chart.TemplateRequest;
+import dev.nthings.helm4j.config.ApiServer;
+import dev.nthings.helm4j.config.ClusterConnection;
+import dev.nthings.helm4j.config.HelmFiles;
+import dev.nthings.helm4j.config.KubeconfigContent;
+import dev.nthings.helm4j.config.KubeconfigFile;
+import dev.nthings.helm4j.config.KubernetesStorage;
+import dev.nthings.helm4j.config.ReleaseStorage;
+import dev.nthings.helm4j.config.SqlStorage;
 import dev.nthings.helm4j.registry.RegistryLogin;
 import dev.nthings.helm4j.release.ApplyStrategy;
 import dev.nthings.helm4j.release.DryRunMode;
@@ -33,6 +42,7 @@ import dev.nthings.helm4j.release.WaitMode;
 import dev.nthings.helm4j.repository.AddRepository;
 import dev.nthings.helm4j.repository.RemoveRepository;
 import dev.nthings.helm4j.repository.UpdateRepositories;
+import dev.nthings.helm4j.spi.HelmEngineConfig;
 
 import org.jspecify.annotations.Nullable;
 
@@ -40,6 +50,57 @@ import org.jspecify.annotations.Nullable;
 final class NativeOptions {
 
   private NativeOptions() {}
+
+  /** The settings of a client, which every operation accepts next to its own options. */
+  static Map<String, Object> client(HelmEngineConfig config) {
+    var options = options();
+    if (config.cluster() != null) {
+      options.put("cluster", cluster(config.cluster()));
+    }
+    if (config.storage() != null) {
+      options.put("storage", storage(config.storage()));
+    }
+    options.put("files", files(config.files()));
+    return options;
+  }
+
+  private static Map<String, Object> cluster(ClusterConnection connection) {
+    var options = options();
+    switch (connection) {
+      case KubeconfigFile(var file, var context) -> {
+        putPath(options, "kubeconfig", file);
+        putIfNonNull(options, "context", context);
+      }
+      case KubeconfigContent(var yaml, var context) -> {
+        options.put("kubeconfigContent", yaml);
+        putIfNonNull(options, "context", context);
+      }
+      case ApiServer(var url, var token, var certificateAuthority) -> {
+        options.put("server", url);
+        options.put("token", token);
+        putIfNonNull(options, "certificateAuthority", certificateAuthority);
+      }
+    }
+    return options;
+  }
+
+  private static Map<String, Object> storage(ReleaseStorage storage) {
+    return switch (storage) {
+      case KubernetesStorage.SECRETS -> Map.of("driver", "secret");
+      case KubernetesStorage.CONFIG_MAPS -> Map.of("driver", "configmap");
+      case SqlStorage(var connectionString) ->
+          Map.of("driver", "sql", "sqlConnection", connectionString);
+    };
+  }
+
+  private static Map<String, Object> files(HelmFiles files) {
+    var options = options();
+    putPath(options, "repositoryConfig", files.repositoryConfig());
+    putPath(options, "repositoryCache", files.repositoryCache());
+    putPath(options, "registryConfig", files.registryConfig());
+    putPath(options, "contentCache", files.contentCache());
+    return options;
+  }
 
   static Map<String, Object> repoAdd(AddRepository request) {
     var options = options();
@@ -277,14 +338,8 @@ final class NativeOptions {
     putChartSource(options, request.source());
 
     options.put("untar", request.untar());
-    putIfNonNull(
-        options,
-        "untarDir",
-        request.untarDirectory() == null ? null : request.untarDirectory().toString());
-    putIfNonNull(
-        options,
-        "destDir",
-        request.destinationDirectory() == null ? null : request.destinationDirectory().toString());
+    putPath(options, "untarDir", request.untarDirectory());
+    putPath(options, "destDir", request.destinationDirectory());
 
     return options;
   }
@@ -302,10 +357,7 @@ final class NativeOptions {
     var options = options();
     putIfNonNull(options, "version", request.version());
     putIfNonNull(options, "appVersion", request.appVersion());
-    putIfNonNull(
-        options,
-        "destination",
-        request.destination() == null ? null : request.destination().toString());
+    putPath(options, "destination", request.destination());
     options.put("dependencyUpdate", request.dependencyUpdate());
     options.put("sign", request.sign());
     putIfNonNull(options, "key", request.key());
@@ -419,6 +471,12 @@ final class NativeOptions {
   private static void putIfNonNull(Map<String, Object> target, String key, @Nullable Object value) {
     if (value != null) {
       target.put(key, value);
+    }
+  }
+
+  private static void putPath(Map<String, Object> target, String key, @Nullable Path value) {
+    if (value != null) {
+      target.put(key, value.toString());
     }
   }
 

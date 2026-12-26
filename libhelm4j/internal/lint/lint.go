@@ -12,14 +12,16 @@ import (
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart/v2/lint/support"
-	"helm.sh/helm/v4/pkg/cli"
 
 	"github.com/thiagogcm/libhelm4j/internal/bridge"
+	"github.com/thiagogcm/libhelm4j/internal/helmenv"
 	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 )
 
 // Options captures the Helm flags relevant to `helm lint`.
 type Options struct {
+	helmenv.ClientOpts
+
 	Strict        bool           `json:"strict,omitempty"`
 	Quiet         bool           `json:"quiet,omitempty"`
 	WithSubcharts bool           `json:"withSubcharts,omitempty"`
@@ -54,9 +56,14 @@ func Run(chartPath string, opts Options) (string, error) {
 
 	log.Debug("running helm lint")
 
+	namespace, err := helmenv.ClientNamespace(opts.ClientOpts)
+	if err != nil {
+		return "", fmt.Errorf("bootstrap helm: %w", err)
+	}
+
 	client := action.NewLint()
 	client.Strict = opts.Strict
-	client.Namespace = cli.New().Namespace()
+	client.Namespace = namespace
 
 	vals := opts.Values
 	if vals == nil {

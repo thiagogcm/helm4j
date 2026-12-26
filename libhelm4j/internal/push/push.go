@@ -15,6 +15,8 @@ import (
 
 // Options captures the Helm flags relevant to `helm push`.
 type Options struct {
+	helmenv.ClientOpts
+
 	PlainHTTP             bool   `json:"plainHttp,omitempty"`
 	InsecureSkipTLSVerify bool   `json:"insecureSkipTlsVerify,omitempty"`
 	CertFile              string `json:"certFile,omitempty"`
@@ -45,11 +47,7 @@ func Run(chartRef, remote string, opts Options) (string, error) {
 
 	log.Debug("running helm push")
 
-	env, err := helmenv.New()
-	if err != nil {
-		return "", fmt.Errorf("bootstrap helm: %w", err)
-	}
-
+	env := helmenv.New(opts.ClientOpts)
 	// The registry client reports the pushed reference and digest here; the push
 	// action itself returns no output.
 	var output strings.Builder

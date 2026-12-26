@@ -93,7 +93,7 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 
 	// --- configure the install action ---
 	client := action.NewInstall(env.Config)
-	client.Namespace = env.Settings.Namespace()
+	client.Namespace = env.Namespace
 	client.Timeout = timeout
 	applyOptions(client, chartRef, opts)
 

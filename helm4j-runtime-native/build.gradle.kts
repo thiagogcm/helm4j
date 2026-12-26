@@ -8,6 +8,8 @@ dependencies {
     implementation(libs.slf4j.api)
     implementation(platform(libs.jackson.bom))
     implementation(libs.jackson.databind)
+
+    testImplementation(project(":helm4j-client"))
 }
 
 sourceSets {
@@ -32,7 +34,7 @@ helm4jConventions {
 }
 
 tasks.test {
-    // Whitebox tests run on the classpath (unnamed module); the published jar carries the
+    // The tests run on the classpath (unnamed module); the published jar carries the
     // Enable-Native-Access manifest attribute for the named module.
     jvmArgs("--enable-native-access=ALL-UNNAMED")
     workingDir = rootProject.projectDir

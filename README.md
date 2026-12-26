@@ -74,6 +74,8 @@ try (var helm = HelmClient.create()) {
 }
 ```
 
+`HelmClient.create()` finds the cluster like the Helm CLI. To choose another cluster, credentials, or release storage, set the [client settings](docs/public-api.md#client-settings).
+
 Each operation also accepts a pre-built request. Failures throw a `HelmException`; use `HelmResult.capture(...)` when a value-or-error result is more convenient.
 
 ## Run the samples
@@ -94,8 +96,8 @@ JAVA_HOME=/path/to/graalvm ./gradlew :helm4j-samples:nativeRun
 
 ## Documentation
 
-| Document                                 | Purpose                                                 |
-| ---------------------------------------- | ------------------------------------------------------- |
-| [Public API](docs/public-api.md)         | Client entry points, operations, results, and errors    |
-| [Architecture](docs/architecture.md)     | Module boundaries, provider discovery, and native calls |
-| [Feature parity](docs/feature-parity.md) | Implemented Helm operations and current limitations     |
+| Document                                 | Purpose                                              |
+| ---------------------------------------- | ---------------------------------------------------- |
+| [Public API](docs/public-api.md)         | Client settings, operations, results, and errors     |
+| [Architecture](docs/architecture.md)     | Modules, provider discovery, and native calls        |
+| [Feature parity](docs/feature-parity.md) | Implemented Helm operations and current limitations  |

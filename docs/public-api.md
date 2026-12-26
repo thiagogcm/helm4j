@@ -10,15 +10,58 @@ try (var helm = HelmClient.create()) {
 
 ## Client creation
 
-| Entry point                  | Use                                                           |
-| ---------------------------- | ------------------------------------------------------------- |
-| `HelmClient.create()`        | Load the first `HelmEngineProvider` found by `ServiceLoader`  |
-| `HelmClient.create(options)` | Select a runtime ID and pass engine configuration             |
-| `HelmClient.using(engine)`   | Use a supplied engine, usually in tests or alternate runtimes |
+| Entry point                  | Use                                                                 |
+| ---------------------------- | ------------------------------------------------------------------- |
+| `HelmClient.create()`        | Load the first runtime found, with the environment of the Helm CLI  |
+| `HelmClient.create(options)` | Set the [client settings](#client-settings), inline or as an object |
+| `HelmClient.using(engine)`   | Use a supplied engine, usually in tests or alternate runtimes       |
 
-The bundled runtime ID is `native`. It ignores custom properties.
+## Client settings
 
-Set `kubeContext` to choose the kubeconfig context for all release operations and for `template`. Without it, Helm uses the `HELM_KUBECONTEXT` environment variable or the current context.
+Each client has its own settings, so one process can work with several clusters at the same time:
+
+```java
+var connection = ClusterConnection.apiServer(url, token, certificateAuthority);
+
+try (var helm = HelmClient.create(b -> b.cluster(connection).storage(ReleaseStorage.configMaps()))) {
+  helm.releases().list(b -> b.namespace("apps"));
+}
+```
+
+| Option     | Selects                                           | Without it                                                             |
+| ---------- | ------------------------------------------------- | ---------------------------------------------------------------------- |
+| `cluster`  | The Kubernetes cluster and the credentials for it | `KUBECONFIG` and the `HELM_KUBE*` environment variables, like the CLI  |
+| `storage`  | Where Helm keeps the releases                     | `HELM_DRIVER`, and otherwise Secrets                                   |
+| `files`    | The repository and registry files                 | The files of the Helm CLI, which `HELM_*` environment variables select |
+| `runtime`  | The runtime provider, by ID                       | The first one that `ServiceLoader` finds. The bundled ID is `native`   |
+| `property` | A setting of one specific runtime                 | The bundled runtime has none                                           |
+
+### Cluster
+
+`ClusterConnection` offers one factory method for each source of credentials:
+
+| Method                             | Source                                                                     |
+| ---------------------------------- | -------------------------------------------------------------------------- |
+| `context(name)`                    | A context of the kubeconfig in `KUBECONFIG` or `~/.kube/config`            |
+| `kubeconfig(file)`                 | A kubeconfig file                                                          |
+| `kubeconfigContent(yaml)`          | A kubeconfig in memory, for example from a secret store                    |
+| `apiServer(url, token)`            | An API server with a bearer token, such as the one of a service account    |
+| `apiServer(url, token, authority)` | The same, with the PEM certificates of the cluster's certificate authority |
+
+The kubeconfig methods use the current context unless you add the name of another one. A client in a pod needs no `cluster` option to use the service account of that pod.
+
+With the `cluster` option, Helm ignores `HELM_NAMESPACE` and every `HELM_KUBE*` environment variable. Credentials from the environment therefore never reach a cluster that they do not belong to.
+
+> [!WARNING]
+> A kubeconfig can name files to read and commands to run for its credentials. Accept one only from a source that you trust. From any other source, use `apiServer`.
+
+A client keeps the token that it was created with. When the token changes, create another client.
+
+### Storage and files
+
+`ReleaseStorage` is `secrets()`, `configMaps()`, or `sql(connectionString)` for a PostgreSQL database. Helm finds a release only in the storage that it was installed with.
+
+`HelmFiles.in(directory)` puts all files below one directory, which separates the repositories and registry logins of a client from the Helm CLI and from other clients. Use `HelmFiles.builder()` to set single paths. For a registry without a login of its own, Helm also looks in the configuration of Docker.
 
 ## Namespaces
 
@@ -43,7 +86,7 @@ Every request-based operation has two overloads: a `Consumer<Builder>` for inlin
 | `getNotes`    | `GetRelease`       | `GetNotesResult`           |
 | `getMetadata` | `GetRelease`       | `GetMetadataResult`        |
 
-Requests without a `namespace` use the first one set by the `HELM_NAMESPACE` environment variable or the current kubeconfig context, and otherwise `default`. `install`, and `upgrade` with `install(true)`, create a missing namespace only with `createNamespace(true)`.
+Requests without a `namespace` use the one of the kubeconfig context, and otherwise `default`. For a client without the [`cluster` option](#cluster), the `HELM_NAMESPACE` environment variable comes first. `install`, and `upgrade` with `install(true)`, create a missing namespace only with `createNamespace(true)`.
 
 These options shape every release change:
 
