@@ -42,7 +42,7 @@ tasks.test {
     environment("HELM_CONFIG_HOME", helmHome.resolve("config"))
     environment("HELM_CACHE_HOME", helmHome.resolve("cache"))
     environment("HELM_DATA_HOME", helmHome.resolve("data"))
-    environment("KUBECONFIG", helmHome.resolve("no-kubeconfig"))
+    environment("KUBECONFIG", file("src/test/resources/kubeconfig"))
 }
 
 tasks.jar {

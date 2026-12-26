@@ -1,6 +1,7 @@
 package uninstall
 
 import (
+	"encoding/json/v2"
 	"strings"
 	"testing"
 
@@ -14,8 +15,12 @@ func TestRunReportsNoReleaseWhenNoneExists(t *testing.T) {
 	if err != nil {
 		t.Fatalf("uninstall: %v", err)
 	}
-	if want := `{"info":""}`; result != want {
-		t.Errorf("response = %s, want %s", result, want)
+	var response Response
+	if err := json.Unmarshal([]byte(result), &response); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if response.Release != nil {
+		t.Errorf("release = %v, want none", response.Release)
 	}
 }
 

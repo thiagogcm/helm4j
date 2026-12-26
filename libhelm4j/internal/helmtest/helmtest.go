@@ -32,8 +32,8 @@ import (
 const OtherContext = "other"
 
 // UseCluster points Helm at an API server that reports its version and stores
-// secrets, which is enough for the operations on stored releases. namespace is
-// the one of the current kubeconfig context. A second context, [OtherContext],
+// secrets, which is enough for the operations on stored releases and for charts
+// without resources. namespace is the one of the current kubeconfig context. A second context, [OtherContext],
 // selects the namespace of the same name.
 func UseCluster(t *testing.T, namespace string) {
 	t.Helper()
@@ -130,6 +130,15 @@ func newAPI() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /version", func(w http.ResponseWriter, _ *http.Request) {
 		respond(w, version.Info{Major: "1", Minor: "38", GitVersion: "v1.38.0"})
+	})
+	mux.HandleFunc("GET /api", func(w http.ResponseWriter, _ *http.Request) {
+		respond(w, metav1.APIVersions{Versions: []string{"v1"}})
+	})
+	mux.HandleFunc("GET /apis", func(w http.ResponseWriter, _ *http.Request) {
+		respond(w, metav1.APIGroupList{})
+	})
+	mux.HandleFunc("GET /api/v1", func(w http.ResponseWriter, _ *http.Request) {
+		respond(w, metav1.APIResourceList{GroupVersion: "v1"})
 	})
 	mux.HandleFunc("GET /api/v1/secrets", server.list)
 	mux.HandleFunc("GET /api/v1/namespaces/{namespace}/secrets", server.list)

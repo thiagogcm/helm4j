@@ -14,6 +14,7 @@ import dev.nthings.helm4j.chart.ShowRequest;
 import dev.nthings.helm4j.chart.TemplateRequest;
 import dev.nthings.helm4j.release.DryRunMode;
 import dev.nthings.helm4j.release.InstallRelease;
+import dev.nthings.helm4j.release.Release;
 import dev.nthings.helm4j.runtime.ffm.FfmHelmEngineProvider;
 import dev.nthings.helm4j.spi.HelmEngine;
 import dev.nthings.helm4j.spi.HelmEngineConfig;
@@ -112,18 +113,18 @@ class NativeRuntimeSmokeTest {
             .charts()
             .template(
                 TemplateRequest.builder().releaseName("demo").chart(ChartRef.local(chart)).build());
-    var installed =
-        engine
-            .releases()
-            .install(
-                InstallRelease.builder()
-                    .releaseName("demo")
-                    .chart(ChartRef.local(chart))
-                    .dryRun(DryRunMode.CLIENT)
-                    .build());
 
     assertTrue(rendered.manifest().contains("namespace: default"), rendered::manifest);
-    assertEquals("default", installed.namespace());
+    assertEquals("default", dryRunInstall(engine).namespace());
+  }
+
+  @Test
+  void usesTheKubeContextOfTheEngine() {
+    var config = new HelmEngineConfig("team-a", Map.of());
+
+    try (var teamEngine = new FfmHelmEngineProvider().create(config)) {
+      assertEquals("team-a", dryRunInstall(teamEngine).namespace());
+    }
   }
 
   @Test
@@ -139,5 +140,16 @@ class NativeRuntimeSmokeTest {
     assertEquals(0, lint.chartsFailed());
     assertEquals(directory.resolve("demo-1.2.3.tgz").toString(), archive.path());
     assertTrue(dependencies.output().contains("no dependencies"), dependencies::output);
+  }
+
+  private Release dryRunInstall(HelmEngine engine) {
+    return engine
+        .releases()
+        .install(
+            InstallRelease.builder()
+                .releaseName("demo")
+                .chart(ChartRef.local(chart))
+                .dryRun(DryRunMode.CLIENT)
+                .build());
   }
 }

@@ -2,18 +2,12 @@ package upgrade
 
 import (
 	"encoding/json/v2"
-	"io"
 	"testing"
 
-	"helm.sh/helm/v4/pkg/action"
-	chartcommon "helm.sh/helm/v4/pkg/chart/common"
-	"helm.sh/helm/v4/pkg/chart/loader"
-	kubefake "helm.sh/helm/v4/pkg/kube/fake"
 	"helm.sh/helm/v4/pkg/release/common"
 
 	"github.com/thiagogcm/libhelm4j/internal/helmenv"
 	"github.com/thiagogcm/libhelm4j/internal/helmtest"
-	"github.com/thiagogcm/libhelm4j/internal/releaseutil"
 )
 
 func TestInstallFallbackResolvesNamespace(t *testing.T) {
@@ -54,32 +48,16 @@ func TestInstallFallbackReplacesUninstalledRelease(t *testing.T) {
 		helmtest.Release("demo", 1, common.StatusSuperseded),
 		helmtest.Release("demo", 2, common.StatusUninstalled),
 	)
-	env, err := helmenv.NewForCluster(helmenv.ClusterOpts{Namespace: "default"})
-	if err != nil {
-		t.Fatalf("connect to test cluster: %v", err)
-	}
-	env.Config.KubeClient = &kubefake.PrintingKubeClient{Out: io.Discard}
-	env.Config.Capabilities = chartcommon.DefaultCapabilities.Copy()
-	ch, err := loader.Load(helmtest.Chart(t, "app", nil))
-	if err != nil {
-		t.Fatalf("load chart: %v", err)
-	}
-	client := action.NewUpgrade(env.Config)
-	client.Namespace = "default"
-	client.WaitStrategy = "hookOnly"
 
-	rel, err := installFallback(env, client, "demo", ch, map[string]any{}, Options{})
+	result, err := Run("demo", helmtest.Chart(t, "app", nil), Options{Install: true, Wait: "hookOnly"})
 	if err != nil {
-		t.Fatalf("install: %v", err)
+		t.Fatalf("upgrade: %v", err)
 	}
-	if rel == nil {
-		t.Fatal("expected an install, got an upgrade")
+	var response Response
+	if err := json.Unmarshal([]byte(result), &response); err != nil {
+		t.Fatalf("decode response: %v", err)
 	}
-	info, err := releaseutil.MapRelease(rel)
-	if err != nil {
-		t.Fatalf("map release: %v", err)
-	}
-	if info.Revision != 3 || info.Status != "deployed" {
-		t.Errorf("revision %d is %s, want revision 3 to be deployed", info.Revision, info.Status)
+	if got := response.Release; got.Revision != 3 || got.Status != "deployed" {
+		t.Errorf("revision %d is %s, want revision 3 to be deployed", got.Revision, got.Status)
 	}
 }
