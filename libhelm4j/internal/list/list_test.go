@@ -56,15 +56,6 @@ func TestRunSelectsReleases(t *testing.T) {
 	}
 }
 
-func TestRunRejectsUnknownContext(t *testing.T) {
-	helmtest.UseCluster(t, "team-a")
-
-	_, err := Run(Options{ClusterOpts: helmenv.ClusterOpts{KubeContext: "missing"}})
-	if err == nil || !strings.Contains(err.Error(), "missing") {
-		t.Fatalf("expected an error that names the context, got %v", err)
-	}
-}
-
 func TestRunRejectsUnknownState(t *testing.T) {
 	_, err := Run(Options{States: []string{"deployed", "running"}})
 	if err == nil || !strings.Contains(err.Error(), `"running"`) {

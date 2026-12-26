@@ -75,6 +75,3 @@ func SetLevelFromEnv() bool {
 	level.Set(slog.LevelWarn)
 	return false
 }
-
-// Level returns the current log level. Useful in tests.
-func Level() slog.Level { return level.Level() }

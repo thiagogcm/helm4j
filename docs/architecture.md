@@ -74,7 +74,7 @@ The current build and smoke test target Linux. The repository does not yet packa
 | `foreign`    | One entry for each distinct signature in the C bindings | An export adds a new parameter or result shape |
 | `reflection` | The constructors of the private JSON payload records    | A payload record is added, renamed, or removed |
 
-`ReachabilityMetadataTest` compares both sections with the code and fails when they differ.
+Update the file in the same change. A missing entry works on the JVM and fails only inside a native image.
 
 A native image flattens modules onto the class path. Applications must therefore build it with `--enable-native-access=ALL-UNNAMED`. The image loads `libhelm4j.so` at run time through the same [lookup order](#native-library-lookup) as the JVM.
 
