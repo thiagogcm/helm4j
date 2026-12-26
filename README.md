@@ -35,6 +35,12 @@ Run the full Go, native parity, Java, and coverage checks:
 just check
 ```
 
+Run the tests that need a cluster against a local [kind](https://kind.sigs.k8s.io/) cluster:
+
+```bash
+just cluster-test <cluster-name>
+```
+
 Use `just --list` for focused tasks. Regenerating the checked-in FFM bindings also requires `jextract` and `LLVM_HOME`.
 
 ## Use the client
@@ -99,5 +105,5 @@ JAVA_HOME=/path/to/graalvm ./gradlew :helm4j-samples:nativeRun
 | Document                                 | Purpose                                              |
 | ---------------------------------------- | ---------------------------------------------------- |
 | [Public API](docs/public-api.md)         | Client settings, operations, results, and errors     |
-| [Architecture](docs/architecture.md)     | Modules, provider discovery, and native calls        |
+| [Architecture](docs/architecture.md)     | Modules, provider discovery, native calls, and tests |
 | [Feature parity](docs/feature-parity.md) | Implemented Helm operations and current limitations  |
