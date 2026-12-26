@@ -174,12 +174,7 @@ func getHooks(env *helmenv.Env, releaseName string, opts Options) (string, error
 		return "", err
 	}
 
-	hooks := mapHooks(acc.Hooks())
-	if hooks == nil {
-		hooks = []HookEntry{}
-	}
-
-	resp := Response{Mode: "hooks", Hooks: hooks}
+	resp := Response{Mode: "hooks", Hooks: mapHooks(acc.Hooks())}
 	return bridge.MarshalJSON(resp)
 }
 

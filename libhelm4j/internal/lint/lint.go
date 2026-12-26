@@ -68,9 +68,6 @@ func Run(chartPath string, opts Options) (string, error) {
 			Message:  msg.Err.Error(),
 		})
 	}
-	if messages == nil {
-		messages = []Message{}
-	}
 
 	failedCount := 0
 	for _, e := range result.Errors {

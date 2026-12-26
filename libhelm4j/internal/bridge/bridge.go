@@ -7,10 +7,11 @@
 package bridge
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"strings"
 
 	"helm.sh/helm/v4/pkg/kube"
@@ -30,27 +31,12 @@ const (
 // OperationError is a structured error payload returned across the FFM
 // boundary. It carries an error message, the pipeline stage that failed,
 // and an optional Context map for operation-specific metadata (e.g. mode,
-// chartRef for show errors).
-//
-// The JSON representation keeps a flat shape by promoting Context entries to
-// top-level fields via a custom MarshalJSON.
+// chartRef for show errors). Context entries appear next to the stage and
+// error members, the flat shape that the Java gateway decodes.
 type OperationError struct {
 	Stage   string            `json:"stage,omitempty"`
 	Error   string            `json:"error"`
-	Context map[string]string `json:"-"` // promoted to top-level keys
-}
-
-// MarshalJSON produces a flat JSON object where each Context key becomes a
-// top-level field alongside "stage" and "error". This keeps the on-wire
-// format expected by the Java gateway error decoder.
-func (e OperationError) MarshalJSON() ([]byte, error) {
-	m := make(map[string]string, len(e.Context)+2)
-	maps.Copy(m, e.Context)
-	if e.Stage != "" {
-		m["stage"] = e.Stage
-	}
-	m["error"] = e.Error
-	return json.Marshal(m)
+	Context map[string]string `json:",embed"`
 }
 
 // EncodeError serialises an OperationError as a JSON string. The optional
@@ -97,25 +83,50 @@ func ValidateWaitStrategy(value string) error {
 	}
 }
 
+// parseOptions rejects members that the target options type does not declare,
+// so a mismatch between the Java and Go sides fails instead of dropping an
+// option.
+var parseOptions = json.JoinOptions(
+	json.RejectUnknownMembers(true),
+	json.WithUnmarshalers(json.UnmarshalFromFunc(unmarshalInteger)),
+)
+
+// unmarshalInteger decodes integers held in an untyped value, such as a chart
+// value, as int64. The default float64 loses precision and makes templates
+// render 10000000 as 1e+07.
+func unmarshalInteger(dec *jsontext.Decoder, target *any) error {
+	if dec.PeekKind() != jsontext.KindNumber {
+		return errors.ErrUnsupported
+	}
+	token, err := dec.ReadToken()
+	if err != nil {
+		return err
+	}
+	if integer, err := token.Int(); err == nil {
+		*target = integer
+		return nil
+	}
+	*target, err = token.Float()
+	return err
+}
+
 // ParseOptions unmarshals a JSON string into the target options type T.
 // An empty or whitespace-only input returns the zero value of T (no error).
 func ParseOptions[T any](raw string) (T, error) {
-	var zero T
-	if strings.TrimSpace(raw) == "" {
-		return zero, nil
-	}
-
 	var opts T
-	if err := json.Unmarshal([]byte(raw), &opts); err != nil {
-		return zero, fmt.Errorf("decode options: %w", err)
+	if strings.TrimSpace(raw) == "" {
+		return opts, nil
+	}
+	if err := json.Unmarshal([]byte(raw), &opts, parseOptions); err != nil {
+		return opts, fmt.Errorf("decode options: %w", err)
 	}
 	return opts, nil
 }
 
-// MarshalJSON serialises any value to a JSON string. It is a convenience
-// wrapper around [encoding/json.Marshal].
+// MarshalJSON serialises any value to a JSON string. Invalid UTF-8, which chart
+// files may contain, is replaced rather than rejected.
 func MarshalJSON(value any) (string, error) {
-	b, err := json.Marshal(value)
+	b, err := json.Marshal(value, jsontext.AllowInvalidUTF8(true))
 	if err != nil {
 		return "", err
 	}

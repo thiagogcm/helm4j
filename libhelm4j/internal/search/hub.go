@@ -1,7 +1,7 @@
 package search
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
@@ -52,7 +52,7 @@ func runHub(opts Options) ([]Result, error) {
 	}
 
 	var payload hubSearchResponse
-	if err := json.NewDecoder(res.Body).Decode(&payload); err != nil {
+	if err := json.UnmarshalRead(res.Body, &payload); err != nil {
 		return nil, fmt.Errorf("decode hub response: %w", err)
 	}
 
@@ -143,7 +143,6 @@ type hubLatestChartVersion struct {
 }
 
 type hubChartVersion struct {
-	Version    string    `json:"version"`
-	AppVersion string    `json:"app_version"`
-	Created    time.Time `json:"created"`
+	Version    string `json:"version"`
+	AppVersion string `json:"app_version"`
 }
