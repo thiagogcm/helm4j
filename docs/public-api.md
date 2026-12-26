@@ -16,7 +16,9 @@ try (var helm = HelmClient.create()) {
 | `HelmClient.create(options)` | Select a runtime ID and pass engine configuration             |
 | `HelmClient.using(engine)`   | Use a supplied engine, usually in tests or alternate runtimes |
 
-The bundled runtime ID is `native`. Its engine-level `kubeContext` and custom properties are not applied yet.
+The bundled runtime ID is `native`. It ignores custom properties.
+
+Set `kubeContext` to choose the kubeconfig context for all release operations and for `template`. Without it, Helm uses the `HELM_KUBECONTEXT` environment variable or the current context.
 
 ## Namespaces
 

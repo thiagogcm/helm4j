@@ -18,8 +18,9 @@ import (
 
 // Options captures the Helm flags relevant to `helm history`.
 type Options struct {
-	Namespace string `json:"namespace,omitempty"`
-	Max       int    `json:"max,omitempty"`
+	helmenv.ClusterOpts
+
+	Max int `json:"max,omitempty"`
 }
 
 // Entry represents one revision in the release history.
@@ -51,7 +52,7 @@ func Run(releaseName string, opts Options) (string, error) {
 
 	log.Debug("running helm history")
 
-	env, err := helmenv.NewWithNamespace(opts.Namespace)
+	env, err := helmenv.NewForCluster(opts.ClusterOpts)
 	if err != nil {
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}

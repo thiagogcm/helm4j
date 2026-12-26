@@ -78,7 +78,8 @@ class NativeOptionsTest {
   private static final Map<String, String> LABELS = Map.of("label", "value");
 
   @AutoClose
-  private final HelmEngine engine = new FfmHelmEngineProvider().create(HelmEngineConfig.empty());
+  private final HelmEngine engine =
+      new FfmHelmEngineProvider().create(new HelmEngineConfig("missing", Map.of()));
 
   @BeforeAll
   static void requireNativeLibrary() {

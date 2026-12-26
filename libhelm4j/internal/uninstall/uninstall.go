@@ -20,7 +20,8 @@ import (
 
 // Options captures the Helm flags relevant to `helm uninstall`.
 type Options struct {
-	Namespace           string `json:"namespace,omitempty"`
+	helmenv.ClusterOpts
+
 	DryRun              bool   `json:"dryRun,omitempty"`
 	DisableHooks        bool   `json:"disableHooks,omitempty"`
 	KeepHistory         bool   `json:"keepHistory,omitempty"`
@@ -60,7 +61,7 @@ func Run(releaseName string, opts Options) (string, error) {
 
 	log.Debug("running helm uninstall")
 
-	env, err := helmenv.NewWithNamespace(opts.Namespace)
+	env, err := helmenv.NewForCluster(opts.ClusterOpts)
 	if err != nil {
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}

@@ -19,11 +19,12 @@ import (
 
 // Options captures the Helm flags relevant to `helm template`.
 type Options struct {
+	helmenv.ClusterOpts
+
 	// Chart resolution (shared with install, upgrade, show, pull)
 	helmenv.ChartPathOpts
 
 	// Template behaviour
-	Namespace                string            `json:"namespace,omitempty"`
 	Description              string            `json:"description,omitempty"`
 	SkipCRDs                 bool              `json:"skipCrds,omitempty"`
 	DisableHooks             bool              `json:"disableHooks,omitempty"`
@@ -62,7 +63,7 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 
 	log.Debug("running helm template")
 
-	env, err := helmenv.NewForChart(opts.Namespace, chartRef, opts.ChartPathOpts)
+	env, err := helmenv.NewForChart(opts.ClusterOpts, chartRef, opts.ChartPathOpts)
 	if err != nil {
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}

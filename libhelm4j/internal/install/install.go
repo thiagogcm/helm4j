@@ -23,11 +23,12 @@ import (
 // discovery. JSON tags use the same camelCase convention as every other
 // operation in libhelm4j.
 type Options struct {
+	helmenv.ClusterOpts
+
 	// Chart resolution (shared with upgrade, template, show, pull)
 	helmenv.ChartPathOpts
 
 	// Install behaviour
-	Namespace                string `json:"namespace,omitempty"`
 	CreateNamespace          bool   `json:"createNamespace,omitempty"`
 	DryRun                   string `json:"dryRun,omitempty"`
 	Wait                     string `json:"wait,omitempty"`
@@ -89,7 +90,7 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 	log.Debug("running helm install")
 
 	// --- bootstrap environment ---
-	env, err := helmenv.NewForChart(opts.Namespace, chartRef, opts.ChartPathOpts)
+	env, err := helmenv.NewForChart(opts.ClusterOpts, chartRef, opts.ChartPathOpts)
 	if err != nil {
 		log.Warn("failed to initialize helm environment", slog.Any("error", err))
 		return "", fmt.Errorf("bootstrap helm: %w", err)

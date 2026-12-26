@@ -69,7 +69,7 @@ final class NativeReleaseGateway implements ReleaseGateway {
                 bridge.install(
                     utf8(request.releaseName()),
                     utf8(request.chart().asReference()),
-                    support.toJsonBytes(NativeOptions.install(request), "install")));
+                    support.toClusterJsonBytes(NativeOptions.install(request), "install")));
 
     var response =
         requireResponse(support.convert(root, ReleasePayload.class, "install"), "install", "data");
@@ -90,7 +90,7 @@ final class NativeReleaseGateway implements ReleaseGateway {
                 bridge.upgrade(
                     utf8(request.releaseName()),
                     utf8(request.chart().asReference()),
-                    support.toJsonBytes(NativeOptions.upgrade(request), "upgrade")));
+                    support.toClusterJsonBytes(NativeOptions.upgrade(request), "upgrade")));
 
     var response =
         requireResponse(support.convert(root, ReleasePayload.class, "upgrade"), "upgrade", "data");
@@ -108,7 +108,7 @@ final class NativeReleaseGateway implements ReleaseGateway {
             bridge ->
                 bridge.uninstall(
                     utf8(request.releaseName()),
-                    support.toJsonBytes(NativeOptions.uninstall(request), "uninstall")));
+                    support.toClusterJsonBytes(NativeOptions.uninstall(request), "uninstall")));
 
     var response =
         requireResponse(
@@ -129,7 +129,7 @@ final class NativeReleaseGateway implements ReleaseGateway {
             bridge ->
                 bridge.status(
                     utf8(request.releaseName()),
-                    support.toJsonBytes(NativeOptions.status(request), "status")));
+                    support.toClusterJsonBytes(NativeOptions.status(request), "status")));
 
     var response =
         requireResponse(support.convert(root, ReleasePayload.class, "status"), "status", "data");
@@ -147,7 +147,7 @@ final class NativeReleaseGateway implements ReleaseGateway {
             bridge ->
                 bridge.rollback(
                     utf8(request.releaseName()),
-                    support.toJsonBytes(NativeOptions.rollback(request), "rollback")));
+                    support.toClusterJsonBytes(NativeOptions.rollback(request), "rollback")));
 
     var response =
         requireResponse(
@@ -166,7 +166,7 @@ final class NativeReleaseGateway implements ReleaseGateway {
             bridge ->
                 bridge.history(
                     utf8(request.releaseName()),
-                    support.toJsonBytes(NativeOptions.history(request), "history")));
+                    support.toClusterJsonBytes(NativeOptions.history(request), "history")));
 
     var response = support.convert(root, HistoryPayload.class, "history");
     var entries =
@@ -195,7 +195,7 @@ final class NativeReleaseGateway implements ReleaseGateway {
     var root =
         support.invokeRootOrThrow(
             "list",
-            bridge -> bridge.list(support.toJsonBytes(NativeOptions.list(request), "list")));
+            bridge -> bridge.list(support.toClusterJsonBytes(NativeOptions.list(request), "list")));
 
     var response = support.convert(root, ListPayload.class, "list");
     var releases =
@@ -219,7 +219,7 @@ final class NativeReleaseGateway implements ReleaseGateway {
             bridge ->
                 bridge.test(
                     utf8(request.releaseName()),
-                    support.toJsonBytes(NativeOptions.test(request), "test")));
+                    support.toClusterJsonBytes(NativeOptions.test(request), "test")));
 
     var response =
         requireResponse(support.convert(root, TestPayload.class, "test"), "test", "data");
@@ -309,7 +309,7 @@ final class NativeReleaseGateway implements ReleaseGateway {
             bridge.get(
                 utf8(mode.wireValue()),
                 utf8(request.releaseName()),
-                support.toJsonBytes(NativeOptions.get(request), operation)));
+                support.toClusterJsonBytes(NativeOptions.get(request), operation)));
   }
 
   private record ReleasePayload(NativeReleasePayload release) {}

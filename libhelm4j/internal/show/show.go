@@ -64,7 +64,7 @@ func Run(mode action.ShowOutputFormat, chartRef string, opts Options) (string, e
 
 	log.Debug("running helm show")
 
-	env, err := helmenv.NewForChart("", chartRef, opts.ChartPathOpts)
+	env, err := helmenv.NewForChart(helmenv.ClusterOpts{}, chartRef, opts.ChartPathOpts)
 	if err != nil {
 		log.Warn("failed to initialize helm environment", slog.Any("error", err))
 		return "", fmt.Errorf("bootstrap helm: %w", err)

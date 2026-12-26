@@ -27,10 +27,8 @@ public final class NativeHelmEngine implements HelmEngine {
   public NativeHelmEngine(HelmBridge bridge, ObjectMapper mapper, HelmEngineConfig config) {
     Objects.requireNonNull(bridge, "bridge");
     Objects.requireNonNull(mapper, "mapper");
-    // config.kubeContext() is accepted but not consumed here — the native bridge takes
-    // kube-context per request, so engine-level context is not honored yet.
     Objects.requireNonNull(config, "config");
-    var support = new NativeGatewaySupport(bridge, mapper);
+    var support = new NativeGatewaySupport(bridge, mapper, config.kubeContext());
     this.repositories = new NativeRepositoryGateway(support);
     this.registries = new NativeRegistryGateway(support);
     this.charts = new NativeChartGateway(support);
