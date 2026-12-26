@@ -5,16 +5,18 @@ import java.util.Map;
 
 import dev.nthings.helm4j.internal.model.ModelSupport;
 
+import org.jspecify.annotations.Nullable;
+
 /** Result of `helm get all`. */
 public record GetAllResult(
     Release release,
-    Map<String, Object> values,
+    Map<String, @Nullable Object> values,
     String manifest,
     List<HookInfo> hooks,
     String notes) {
 
   public GetAllResult {
-    values = ModelSupport.immutableMapOrEmpty(values);
+    values = ModelSupport.immutableValuesOrEmpty(values);
     hooks = ModelSupport.immutableListOrEmpty(hooks);
   }
 }

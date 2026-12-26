@@ -37,7 +37,7 @@ public record UpgradeRelease(
     boolean resetValues,
     boolean resetThenReuseValues,
     ApplyStrategy applyStrategy,
-    Map<String, Object> values,
+    Map<String, @Nullable Object> values,
     Map<String, String> labels) {
 
   public UpgradeRelease {
@@ -47,7 +47,7 @@ public record UpgradeRelease(
     namespace = ModelSupport.normalizeBlankToNull(namespace);
     description = ModelSupport.normalizeBlankToNull(description);
     applyStrategy = Objects.requireNonNullElse(applyStrategy, ApplyStrategy.SERVER_SIDE_APPLY);
-    values = ModelSupport.immutableMapOrEmpty(values);
+    values = ModelSupport.immutableValuesOrEmpty(values);
     labels = ModelSupport.immutableMapOrEmpty(labels);
   }
 
@@ -81,7 +81,7 @@ public record UpgradeRelease(
     private boolean resetValues;
     private boolean resetThenReuseValues;
     private ApplyStrategy applyStrategy = ApplyStrategy.SERVER_SIDE_APPLY;
-    private @Nullable Map<String, Object> values;
+    private @Nullable Map<String, @Nullable Object> values;
     private @Nullable Map<String, String> labels;
 
     private Builder() {}
@@ -211,7 +211,7 @@ public record UpgradeRelease(
       return this;
     }
 
-    public Builder values(Map<String, Object> value) {
+    public Builder values(Map<String, @Nullable Object> value) {
       this.values = value;
       return this;
     }

@@ -5,14 +5,19 @@ import java.util.Objects;
 
 import dev.nthings.helm4j.internal.model.ModelSupport;
 
-/** Unified result for all {@code helm show <mode>} operations. */
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Unified result for all {@code helm show <mode>} operations. A section is {@code null} if the mode
+ * leaves it out or the chart does not have it.
+ */
 public record ShowResult(
     ShowMode mode,
     String chartReference,
     String resolvedPath,
-    String metadataYaml,
-    String valuesYaml,
-    String readmeText,
+    @Nullable String metadataYaml,
+    @Nullable String valuesYaml,
+    @Nullable String readmeText,
     List<String> customResourceDefinitions,
     String rawOutput) {
 

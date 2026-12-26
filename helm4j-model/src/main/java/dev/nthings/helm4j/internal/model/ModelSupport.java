@@ -1,5 +1,7 @@
 package dev.nthings.helm4j.internal.model;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -33,6 +35,18 @@ public final class ModelSupport {
       return List.of();
     }
     return List.copyOf(value);
+  }
+
+  /**
+   * Copies chart values. Unlike {@link Map#copyOf}, this keeps {@code null}, which Helm uses to
+   * remove a default value of the chart.
+   */
+  public static Map<String, @Nullable Object> immutableValuesOrEmpty(
+      @Nullable Map<String, @Nullable Object> value) {
+    if (value == null || value.isEmpty()) {
+      return Map.of();
+    }
+    return Collections.unmodifiableMap(new LinkedHashMap<>(value));
   }
 
   /** Strips the names and drops the blank and repeated ones. */

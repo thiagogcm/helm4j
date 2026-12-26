@@ -35,7 +35,7 @@ public record InstallRelease(
     boolean takeOwnership,
     boolean dependencyUpdate,
     ApplyStrategy applyStrategy,
-    Map<String, Object> values,
+    Map<String, @Nullable Object> values,
     Map<String, String> labels) {
 
   public InstallRelease {
@@ -46,7 +46,7 @@ public record InstallRelease(
     description = ModelSupport.normalizeBlankToNull(description);
     nameTemplate = ModelSupport.normalizeBlankToNull(nameTemplate);
     applyStrategy = Objects.requireNonNullElse(applyStrategy, ApplyStrategy.SERVER_SIDE_APPLY);
-    values = ModelSupport.immutableMapOrEmpty(values);
+    values = ModelSupport.immutableValuesOrEmpty(values);
     labels = ModelSupport.immutableMapOrEmpty(labels);
   }
 
@@ -78,7 +78,7 @@ public record InstallRelease(
     private boolean takeOwnership;
     private boolean dependencyUpdate;
     private ApplyStrategy applyStrategy = ApplyStrategy.SERVER_SIDE_APPLY;
-    private @Nullable Map<String, Object> values;
+    private @Nullable Map<String, @Nullable Object> values;
     private @Nullable Map<String, String> labels;
 
     private Builder() {}
@@ -198,7 +198,7 @@ public record InstallRelease(
       return this;
     }
 
-    public Builder values(Map<String, Object> value) {
+    public Builder values(Map<String, @Nullable Object> value) {
       this.values = value;
       return this;
     }

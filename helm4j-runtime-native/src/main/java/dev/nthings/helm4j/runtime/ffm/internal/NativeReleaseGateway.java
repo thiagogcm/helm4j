@@ -42,6 +42,7 @@ import static dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport.mapOr
 import static dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport.mapReleasePayload;
 import static dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport.parseTimestamp;
 import static dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport.requireResponse;
+import static dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport.textOrEmpty;
 import static dev.nthings.helm4j.runtime.ffm.internal.NativeGatewaySupport.utf8;
 
 /** Release lifecycle and inspection operations backed by the JSON bridge. */
@@ -242,9 +243,9 @@ final class NativeReleaseGateway implements ReleaseGateway {
     return new GetAllResult(
         mapReleasePayload(requireResponse(response.release(), "get all", "release"), "get all"),
         mapOrEmpty(response.values()),
-        response.manifest(),
+        textOrEmpty(response.manifest()),
         mapHooks(response.hooks()),
-        response.notes());
+        textOrEmpty(response.notes()));
   }
 
   @Override
@@ -261,7 +262,7 @@ final class NativeReleaseGateway implements ReleaseGateway {
     var response =
         support.convert(
             runGetRoot(GetMode.MANIFEST, request), GetManifestPayload.class, "get manifest");
-    return new GetManifestResult(response == null ? "" : response.manifest());
+    return new GetManifestResult(textOrEmpty(response == null ? null : response.manifest()));
   }
 
   @Override
@@ -277,7 +278,7 @@ final class NativeReleaseGateway implements ReleaseGateway {
     Objects.requireNonNull(request, "request");
     var response =
         support.convert(runGetRoot(GetMode.NOTES, request), GetNotesPayload.class, "get notes");
-    return new GetNotesResult(response == null ? "" : response.notes());
+    return new GetNotesResult(textOrEmpty(response == null ? null : response.notes()));
   }
 
   @Override
