@@ -97,6 +97,7 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 
 	// --- configure the install action ---
 	client := action.NewInstall(env.Config)
+	client.Namespace = env.Settings.Namespace()
 	applyOptions(client, chartRef, opts)
 
 	// Use NameAndChart to handle generateName, nameTemplate, and mutual
@@ -171,7 +172,6 @@ func applyOptions(client *action.Install, chartRef string, opts Options) {
 	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions, chartRef)
 
 	// Install-specific flags
-	client.Namespace = opts.Namespace
 	client.CreateNamespace = opts.CreateNamespace
 	client.WaitForJobs = opts.WaitForJobs
 	client.Description = opts.Description

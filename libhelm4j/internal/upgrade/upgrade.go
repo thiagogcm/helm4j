@@ -95,6 +95,7 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 	}
 
 	client := action.NewUpgrade(env.Config)
+	client.Namespace = env.Settings.Namespace()
 	applyOptions(client, chartRef, opts)
 
 	chartPath, ch, err := helmenv.LocateAndLoadChart(chartRef, env.Settings, client)
@@ -207,13 +208,14 @@ func mapUpgradeToInstall(inst *action.Install, upgrade *action.Upgrade, opts Opt
 	inst.EnableDNS = upgrade.EnableDNS
 	inst.TakeOwnership = upgrade.TakeOwnership
 	inst.Labels = upgrade.Labels
-	inst.CreateNamespace = true
+	// Create only a namespace that the request names. The current namespace,
+	// used otherwise, is not ours to create or label.
+	inst.CreateNamespace = opts.Namespace != ""
 }
 
 func applyOptions(client *action.Upgrade, chartRef string, opts Options) {
 	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions, chartRef)
 
-	client.Namespace = opts.Namespace
 	client.Install = opts.Install
 	client.WaitForJobs = opts.WaitForJobs
 	client.Description = opts.Description
