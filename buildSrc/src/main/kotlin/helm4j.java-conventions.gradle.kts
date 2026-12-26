@@ -34,7 +34,6 @@ java {
 dependencies {
     testImplementation(platform(libs.findLibrary("junit-bom").get()))
     testImplementation(libs.findLibrary("junit-jupiter").get())
-    testImplementation(libs.findLibrary("junit-jupiter-params").get())
     testRuntimeOnly(libs.findLibrary("junit-platform-launcher").get())
 
     testRuntimeOnly(platform(libs.findLibrary("log4j-bom").get()))
@@ -91,7 +90,7 @@ spotless {
         removeUnusedImports()
         forbidWildcardImports()
 
-        googleJavaFormat("1.36.1")
+        googleJavaFormat(libs.findVersion("google-java-format").get().toString())
             .reflowLongStrings()
             .formatJavadoc(true)
             .reorderImports(false)

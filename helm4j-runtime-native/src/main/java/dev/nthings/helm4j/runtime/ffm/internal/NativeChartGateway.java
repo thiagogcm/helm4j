@@ -65,16 +65,15 @@ final class NativeChartGateway implements ChartGateway {
     var response = support.convert(root, SearchPayload.class, "search repo");
     var charts =
         listOrEmpty(response == null ? null : response.results()).stream()
-            .map(
-                entry ->
-                    new RepoChartSummary(
-                        entry.name(),
-                        entry.version(),
-                        entry.appVersion(),
-                        entry.description(),
-                        entry.score(),
-                        entry.repositoryName(),
-                        entry.repositoryUrl()))
+            .map(entry ->
+                new RepoChartSummary(
+                    entry.name(),
+                    entry.version(),
+                    entry.appVersion(),
+                    entry.description(),
+                    entry.score(),
+                    entry.repositoryName(),
+                    entry.repositoryUrl()))
             .toList();
     return ListResult.of(charts);
   }
@@ -95,17 +94,16 @@ final class NativeChartGateway implements ChartGateway {
     var response = support.convert(root, SearchPayload.class, "search hub");
     var charts =
         listOrEmpty(response == null ? null : response.results()).stream()
-            .map(
-                entry ->
-                    new HubChartSummary(
-                        entry.name(),
-                        entry.version(),
-                        entry.appVersion(),
-                        entry.description(),
-                        entry.score(),
-                        entry.url(),
-                        entry.repositoryName(),
-                        entry.repositoryUrl()))
+            .map(entry ->
+                new HubChartSummary(
+                    entry.name(),
+                    entry.version(),
+                    entry.appVersion(),
+                    entry.description(),
+                    entry.score(),
+                    entry.url(),
+                    entry.repositoryName(),
+                    entry.repositoryUrl()))
             .toList();
     return ListResult.of(charts);
   }

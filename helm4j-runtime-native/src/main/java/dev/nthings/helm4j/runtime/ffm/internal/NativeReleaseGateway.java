@@ -171,16 +171,15 @@ final class NativeReleaseGateway implements ReleaseGateway {
     var response = support.convert(root, HistoryPayload.class, "history");
     var entries =
         listOrEmpty(response == null ? null : response.entries()).stream()
-            .map(
-                e ->
-                    new HistoryEntry(
-                        e.revision(),
-                        parseTimestamp(e.updated(), "history", "updated"),
-                        ReleaseStatus.fromWireValue(e.status()),
-                        e.chart(),
-                        e.chartVersion(),
-                        e.appVersion(),
-                        e.description()))
+            .map(e ->
+                new HistoryEntry(
+                    e.revision(),
+                    parseTimestamp(e.updated(), "history", "updated"),
+                    ReleaseStatus.fromWireValue(e.status()),
+                    e.chart(),
+                    e.chartVersion(),
+                    e.appVersion(),
+                    e.description()))
             .toList();
     return ListResult.of(entries);
   }
