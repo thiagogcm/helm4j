@@ -47,6 +47,8 @@ Requests without a `namespace` use the first one set by the `HELM_NAMESPACE` env
 
 Release mutations expose Helm v4 wait modes through `WaitMode` and apply behavior through `ApplyStrategy`. Pending work is represented by `Release.status()`.
 
+Helm4J applies resources with the field manager `helm`, like the Helm CLI, so both can manage the same release.
+
 ### Charts
 
 | Method             | Request                               | Result                         |
