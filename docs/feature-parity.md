@@ -21,7 +21,6 @@ All supported operations use structured requests and results. Helm v4 wait strat
 | Capability                                   | Current state                                                                      |
 | -------------------------------------------- | ---------------------------------------------------------------------------------- |
 | Dependency build and update                  | Implemented inside `libhelm4j`, but `DependencyRequest` exposes only list behavior |
-| Engine-level Kubernetes context              | `HelmClientOptions.kubeContext()` is ignored by the native runtime                 |
 | Provider-specific properties                 | Accepted by `HelmClientOptions`, but unused by the native runtime                  |
 | Repository index, chart create, chart verify | Not exposed                                                                        |
 | Helm plugins                                 | Not exposed                                                                        |

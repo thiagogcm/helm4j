@@ -40,7 +40,7 @@ func TestNewForChartScopesCredentialsToTheNamedRegistry(t *testing.T) {
 			namedHost, namedAuthenticated := startRegistry(t)
 			otherHost, otherAuthenticated := startRegistry(t)
 
-			env, err := NewForChart("", "oci://"+namedHost+"/charts/app", ChartPathOpts{
+			env, err := NewForChart(ClusterOpts{}, "oci://"+namedHost+"/charts/app", ChartPathOpts{
 				Username:           "robot",
 				Password:           "s3cret",
 				PlainHTTP:          true,

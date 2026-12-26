@@ -42,7 +42,7 @@ func Run(chartRef string, opts Options) (string, error) {
 
 	log.Debug("running helm pull")
 
-	env, err := helmenv.NewForChart("", chartRef, opts.ChartPathOpts)
+	env, err := helmenv.NewForChart(helmenv.ClusterOpts{}, chartRef, opts.ChartPathOpts)
 	if err != nil {
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}

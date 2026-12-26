@@ -15,7 +15,8 @@ import (
 
 // Options captures the Helm flags relevant to `helm list`.
 type Options struct {
-	Namespace     string   `json:"namespace,omitempty"`
+	helmenv.ClusterOpts
+
 	AllNamespaces bool     `json:"allNamespaces,omitempty"`
 	Filter        string   `json:"filter,omitempty"`
 	States        []string `json:"states,omitempty"` // e.g. ["deployed","failed"]
@@ -37,7 +38,7 @@ func Run(opts Options) (string, error) {
 
 	log.Debug("running helm list")
 
-	env, err := helmenv.NewWithNamespace(opts.Namespace)
+	env, err := helmenv.NewForCluster(opts.ClusterOpts)
 	if err != nil {
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}

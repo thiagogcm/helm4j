@@ -26,9 +26,17 @@ type Env struct {
 	Config   *action.Configuration
 }
 
+// ClusterOpts selects where an operation works. Every operation that reads or
+// changes releases embeds it in its options. Empty fields keep the choice of
+// the Helm environment variables and the current kubeconfig context.
+type ClusterOpts struct {
+	Namespace   string `json:"namespace,omitempty"`
+	KubeContext string `json:"kubeContext,omitempty"`
+}
+
 // Options configures environment initialization behavior.
 type Options struct {
-	Namespace string
+	ClusterOpts
 }
 
 // New provisions a fresh Helm CLI environment and action configuration.
@@ -38,15 +46,15 @@ func New() (*Env, error) {
 	return NewWithOptions(Options{})
 }
 
-// NewWithNamespace provisions an environment pinned to the provided namespace.
-func NewWithNamespace(namespace string) (*Env, error) {
-	return NewWithOptions(Options{Namespace: namespace})
+// NewForCluster provisions an environment for the selected cluster.
+func NewForCluster(cluster ClusterOpts) (*Env, error) {
+	return NewWithOptions(Options{ClusterOpts: cluster})
 }
 
-// NewForChart provisions an environment pinned to namespace, with a registry
-// client that can fetch chartRef using the settings in opts.
-func NewForChart(namespace, chartRef string, opts ChartPathOpts) (*Env, error) {
-	env, err := NewWithNamespace(namespace)
+// NewForChart provisions an environment for the selected cluster, with a
+// registry client that can fetch chartRef using the settings in opts.
+func NewForChart(cluster ClusterOpts, chartRef string, opts ChartPathOpts) (*Env, error) {
+	env, err := NewForCluster(cluster)
 	if err != nil {
 		return nil, err
 	}
@@ -67,6 +75,9 @@ func NewWithOptions(opts Options) (*Env, error) {
 
 	settings := cli.New()
 	settings.Debug = debugEnabled
+	if opts.KubeContext != "" {
+		settings.KubeContext = opts.KubeContext
+	}
 	if opts.Namespace != "" {
 		settings.SetNamespace(opts.Namespace)
 	}

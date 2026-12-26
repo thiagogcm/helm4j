@@ -21,9 +21,10 @@ import (
 
 // Options captures the Helm flags relevant to `helm get`.
 type Options struct {
-	Namespace string `json:"namespace,omitempty"`
-	Revision  int    `json:"revision,omitempty"`
-	AllValues bool   `json:"allValues,omitempty"`
+	helmenv.ClusterOpts
+
+	Revision  int  `json:"revision,omitempty"`
+	AllValues bool `json:"allValues,omitempty"`
 }
 
 // HookEntry represents a single Helm hook returned in the hooks response.
@@ -73,7 +74,7 @@ func Run(mode, releaseName string, opts Options) (string, error) {
 
 	log.Debug("running helm get")
 
-	env, err := helmenv.NewWithNamespace(opts.Namespace)
+	env, err := helmenv.NewForCluster(opts.ClusterOpts)
 	if err != nil {
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}

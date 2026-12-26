@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/thiagogcm/libhelm4j/internal/helmenv"
 )
 
 func TestInstallFallbackResolvesNamespace(t *testing.T) {
@@ -26,10 +28,10 @@ func TestInstallFallbackResolvesNamespace(t *testing.T) {
 			writeFile(t, filepath.Join(chart, "Chart.yaml"), "apiVersion: v2\nname: app\nversion: 1.0.0\n")
 
 			result, err := Run("demo", chart, Options{
-				Namespace: tc.namespace,
-				Install:   true,
-				DryRun:    "client",
-				Wait:      "hookOnly",
+				ClusterOpts: helmenv.ClusterOpts{Namespace: tc.namespace},
+				Install:     true,
+				DryRun:      "client",
+				Wait:        "hookOnly",
 			})
 			if err != nil {
 				t.Fatalf("upgrade: %v", err)

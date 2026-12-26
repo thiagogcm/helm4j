@@ -18,8 +18,9 @@ import (
 
 // Options captures the Helm flags relevant to `helm status`.
 type Options struct {
-	Namespace string `json:"namespace,omitempty"`
-	Revision  int    `json:"revision,omitempty"`
+	helmenv.ClusterOpts
+
+	Revision int `json:"revision,omitempty"`
 }
 
 // Response is the top-level JSON payload returned across the FFM boundary.
@@ -40,7 +41,7 @@ func Run(releaseName string, opts Options) (string, error) {
 
 	log.Debug("running helm status")
 
-	env, err := helmenv.NewWithNamespace(opts.Namespace)
+	env, err := helmenv.NewForCluster(opts.ClusterOpts)
 	if err != nil {
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}

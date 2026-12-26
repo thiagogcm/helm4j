@@ -21,9 +21,10 @@ import (
 
 // Options captures the Helm flags relevant to `helm test`.
 type Options struct {
-	Namespace string   `json:"namespace,omitempty"`
-	Timeout   string   `json:"timeout,omitempty"`
-	Filter    []string `json:"filter,omitempty"` // hook name filter (include by name)
+	helmenv.ClusterOpts
+
+	Timeout string   `json:"timeout,omitempty"`
+	Filter  []string `json:"filter,omitempty"` // hook name filter (include by name)
 }
 
 // TestResult captures the outcome of a single test hook.
@@ -56,7 +57,7 @@ func Run(releaseName string, opts Options) (string, error) {
 
 	log.Debug("running helm test")
 
-	env, err := helmenv.NewWithNamespace(opts.Namespace)
+	env, err := helmenv.NewForCluster(opts.ClusterOpts)
 	if err != nil {
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}

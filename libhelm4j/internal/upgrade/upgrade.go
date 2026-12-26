@@ -24,11 +24,12 @@ import (
 
 // Options captures the Helm flags relevant to `helm upgrade`.
 type Options struct {
+	helmenv.ClusterOpts
+
 	// Chart resolution (shared with install, template, show, pull)
 	helmenv.ChartPathOpts
 
 	// Upgrade behaviour
-	Namespace                string `json:"namespace,omitempty"`
 	Install                  bool   `json:"install,omitempty"`
 	DryRun                   string `json:"dryRun,omitempty"`
 	Wait                     string `json:"wait,omitempty"`
@@ -89,7 +90,7 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 
 	log.Debug("running helm upgrade")
 
-	env, err := helmenv.NewForChart(opts.Namespace, chartRef, opts.ChartPathOpts)
+	env, err := helmenv.NewForChart(opts.ClusterOpts, chartRef, opts.ChartPathOpts)
 	if err != nil {
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}

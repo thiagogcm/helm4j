@@ -28,10 +28,15 @@ final class NativeGatewaySupport {
 
   private final HelmBridge bridge;
   private final ObjectMapper mapper;
+  private final @Nullable String kubeContext;
 
-  NativeGatewaySupport(HelmBridge bridge, ObjectMapper mapper) {
+  /**
+   * @param kubeContext the kubeconfig context to work with, or {@code null} for the current one
+   */
+  NativeGatewaySupport(HelmBridge bridge, ObjectMapper mapper, @Nullable String kubeContext) {
     this.bridge = Objects.requireNonNull(bridge, "bridge");
     this.mapper = Objects.requireNonNull(mapper, "mapper");
+    this.kubeContext = kubeContext;
   }
 
   /** Invokes the bridge, parses the JSON envelope, and returns it without inspecting for errors. */
@@ -57,6 +62,14 @@ final class NativeGatewaySupport {
     } catch (JacksonException error) {
       throw runtimeFailure("decodeResponse", operation, "Failed to decode native response", error);
     }
+  }
+
+  /** Encodes the options of an operation that depends on the Kubernetes cluster. */
+  byte[] toClusterJsonBytes(Map<String, Object> payload, String operation) {
+    if (kubeContext != null) {
+      payload.put("kubeContext", kubeContext);
+    }
+    return toJsonBytes(payload, operation);
   }
 
   byte[] toJsonBytes(Map<String, Object> payload, String operation) {

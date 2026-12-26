@@ -80,4 +80,4 @@ A native image flattens modules onto the class path. Applications must therefore
 
 ## Current configuration boundary
 
-`HelmClientOptions` separates provider selection from engine configuration. `runtime("native")` works today because the client consumes it during discovery. The native provider currently ignores `kubeContext` and custom properties; Helm therefore uses its normal environment and active context. This is an implementation gap, not a supported configuration path.
+`HelmClientOptions` separates provider selection from engine configuration. The client consumes `runtime` during discovery. The native provider sends `kubeContext` with each operation that depends on the cluster, so clients for different contexts can work side by side in one process. It ignores custom properties. For everything else, Helm uses its normal environment.

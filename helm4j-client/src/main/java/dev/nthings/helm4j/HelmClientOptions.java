@@ -12,8 +12,9 @@ import org.jspecify.annotations.Nullable;
  * Options for {@link HelmClient#create(HelmClientOptions)}.
  *
  * <p>{@code runtimeId} pins the provider when more than one is on the module path. {@code
- * kubeContext} is forwarded to every supported runtime. Additional runtime-specific fields flow
- * through {@link Builder#property(String, String)}.
+ * kubeContext} selects the kubeconfig context for every operation on releases. Without it, Helm
+ * uses the {@code HELM_KUBECONTEXT} environment variable or the current context. Additional
+ * runtime-specific fields flow through {@link Builder#property(String, String)}.
  */
 public final class HelmClientOptions {
 
