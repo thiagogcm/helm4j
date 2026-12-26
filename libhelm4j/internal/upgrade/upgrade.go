@@ -89,19 +89,12 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 
 	log.Debug("running helm upgrade")
 
-	env, err := helmenv.NewWithNamespace(opts.Namespace)
+	env, err := helmenv.NewForChart(opts.Namespace, chartRef, opts.ChartPathOpts)
 	if err != nil {
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}
 
-	regClient, err := helmenv.BuildRegistryClient(env.Settings, opts.ChartPathOpts.RegistryOptions())
-	if err != nil {
-		return "", fmt.Errorf("registry client: %w", err)
-	}
-	env.Config.RegistryClient = regClient
-
 	client := action.NewUpgrade(env.Config)
-	client.SetRegistryClient(regClient)
 	applyOptions(client, opts)
 
 	chartPath, ch, err := helmenv.LocateAndLoadChart(chartRef, client.Version, client.Devel, env.Settings, client)
@@ -188,7 +181,6 @@ func installFallback(ctx context.Context, env *helmenv.Env, upgradeClient *actio
 	}
 
 	inst := action.NewInstall(env.Config)
-	inst.SetRegistryClient(env.Config.RegistryClient)
 	mapUpgradeToInstall(inst, upgradeClient, opts)
 	inst.ReleaseName = releaseName
 
@@ -257,4 +249,3 @@ func applyOptions(client *action.Upgrade, opts Options) {
 		client.Timeout = d
 	}
 }
-

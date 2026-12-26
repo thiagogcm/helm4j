@@ -5,13 +5,10 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"os"
 
 	"helm.sh/helm/v4/pkg/registry"
-
-	"github.com/thiagogcm/libhelm4j/internal/helmlog"
 )
 
 // buildTLSConfig creates a TLS configuration from the given registry options.
@@ -55,29 +52,23 @@ func buildTLSConfig(opts RegistryOptions) (*tls.Config, error) {
 	return tlsConf, nil
 }
 
-// unwrapHTTPTransport recursively strips Helm's wrapped transports to reach
-// the underlying [http.Transport] so TLS settings can be injected.
-// If an unknown transport wrapper is encountered it is logged as a warning
-// and the bare http.Transport from a new transport is returned as a fallback,
-// so TLS injection still succeeds even when Helm introduces new wrapper types.
-func unwrapHTTPTransport(roundTripper http.RoundTripper) (*http.Transport, error) {
-	if roundTripper == nil {
-		return nil, errors.New("registry transport is nil")
+// newTLSTransport returns Helm's retrying registry transport with the TLS
+// settings from opts applied to the [http.Transport] at its base.
+func newTLSTransport(debug bool, opts RegistryOptions) (http.RoundTripper, error) {
+	tlsConfig, err := buildTLSConfig(opts)
+	if err != nil {
+		return nil, err
 	}
 
-	switch transport := roundTripper.(type) {
-	case *http.Transport:
-		return transport, nil
-	case *registry.LoggingTransport:
-		return unwrapHTTPTransport(transport.RoundTripper)
-	default:
-		// Unknown wrapper type: fall back to a plain http.Transport so TLS
-		// injection can still succeed. The outer wrapper will carry the
-		// injected TLS config through its own RoundTrip call.
-		helmlog.Logger().Warn(
-			"unknown registry transport wrapper; falling back to default http.Transport for TLS injection",
-			slog.String("transportType", fmt.Sprintf("%T", roundTripper)),
-		)
-		return http.DefaultTransport.(*http.Transport).Clone(), nil
+	transport := registry.NewTransport(debug)
+	base := transport.Base
+	if logging, ok := base.(*registry.LoggingTransport); ok {
+		base = logging.RoundTripper
 	}
+	httpTransport, ok := base.(*http.Transport)
+	if !ok {
+		return nil, fmt.Errorf("cannot apply TLS settings to registry transport %T", base)
+	}
+	httpTransport.TLSClientConfig = tlsConfig
+	return transport, nil
 }

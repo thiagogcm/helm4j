@@ -62,20 +62,13 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 
 	log.Debug("running helm template")
 
-	env, err := helmenv.NewWithNamespace(opts.Namespace)
+	env, err := helmenv.NewForChart(opts.Namespace, chartRef, opts.ChartPathOpts)
 	if err != nil {
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}
 
-	regClient, err := helmenv.BuildRegistryClient(env.Settings, opts.ChartPathOpts.RegistryOptions())
-	if err != nil {
-		return "", fmt.Errorf("registry client: %w", err)
-	}
-	env.Config.RegistryClient = regClient
-
 	client := action.NewInstall(env.Config)
 	client.ReleaseName = releaseName
-	client.SetRegistryClient(regClient)
 	client.DryRunStrategy = action.DryRunStrategy("client")
 	applyOptions(client, opts)
 

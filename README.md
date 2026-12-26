@@ -5,7 +5,7 @@ Helm4j is an experimental Java 25 API for Helm v4. It uses typed requests and re
 ## Current status
 
 - Release, chart, repository, registry, and version operations are implemented end to end.
-- Helm is pinned to `helm.sh/helm/v4 v4.3.0`.
+- Helm is pinned to `helm.sh/helm/v4 v4.3.3`.
 - The native runtime currently targets Linux and is built from source.
 - Artifacts are not published. The project version is `1.0-SNAPSHOT`.
 

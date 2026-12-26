@@ -89,22 +89,14 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 	log.Debug("running helm install")
 
 	// --- bootstrap environment ---
-	env, err := helmenv.NewWithNamespace(opts.Namespace)
+	env, err := helmenv.NewForChart(opts.Namespace, chartRef, opts.ChartPathOpts)
 	if err != nil {
 		log.Warn("failed to initialize helm environment", slog.Any("error", err))
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}
 
-	regClient, err := helmenv.BuildRegistryClient(env.Settings, opts.ChartPathOpts.RegistryOptions())
-	if err != nil {
-		log.Warn("failed to initialize registry client", slog.Any("error", err))
-		return "", fmt.Errorf("registry client: %w", err)
-	}
-	env.Config.RegistryClient = regClient
-
 	// --- configure the install action ---
 	client := action.NewInstall(env.Config)
-	client.SetRegistryClient(regClient)
 	applyOptions(client, opts)
 
 	// Use NameAndChart to handle generateName, nameTemplate, and mutual
@@ -214,4 +206,3 @@ func applyOptions(client *action.Install, opts Options) {
 		client.Timeout = d
 	}
 }
-

@@ -40,10 +40,14 @@ func (c ChartPathOpts) ApplyTo(cpo *action.ChartPathOptions) {
 	cpo.Verify = c.Verify
 }
 
-// RegistryOptions derives [RegistryOptions] from the authentication and
-// transport fields present in this [ChartPathOpts], avoiding duplicate field
-// copying when building a registry client.
-func (c ChartPathOpts) RegistryOptions() RegistryOptions {
+// registryOptions derives [RegistryOptions] from the authentication and
+// transport fields of c, scoping the credentials to the registry named by the
+// repository URL or chartRef.
+func (c ChartPathOpts) registryOptions(chartRef string) (RegistryOptions, error) {
+	host, err := credentialHost(c.RepoURL, chartRef)
+	if err != nil {
+		return RegistryOptions{}, err
+	}
 	return RegistryOptions{
 		CertFile:              c.CertFile,
 		KeyFile:               c.KeyFile,
@@ -52,5 +56,7 @@ func (c ChartPathOpts) RegistryOptions() RegistryOptions {
 		PlainHTTP:             c.PlainHTTP,
 		Username:              c.Username,
 		Password:              c.Password,
-	}
+		CredentialHost:        host,
+		PassCredentialsAll:    c.PassCredentialsAll,
+	}, nil
 }

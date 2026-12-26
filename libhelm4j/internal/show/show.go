@@ -10,13 +10,13 @@ import (
 	"slices"
 	"strings"
 
-	"go.yaml.in/yaml/v3"
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart"
 	"helm.sh/helm/v4/pkg/chart/common"
 	v2chart "helm.sh/helm/v4/pkg/chart/v2"
 	chartutil "helm.sh/helm/v4/pkg/chart/v2/util"
 	"k8s.io/cli-runtime/pkg/printers"
+	"sigs.k8s.io/yaml"
 
 	"github.com/thiagogcm/libhelm4j/internal/bridge"
 	"github.com/thiagogcm/libhelm4j/internal/helmenv"
@@ -64,22 +64,14 @@ func Run(mode action.ShowOutputFormat, chartRef string, opts Options) (string, e
 
 	log.Debug("running helm show")
 
-	env, err := helmenv.New()
+	env, err := helmenv.NewForChart("", chartRef, opts.ChartPathOpts)
 	if err != nil {
 		log.Warn("failed to initialize helm environment", slog.Any("error", err))
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}
 
-	regClient, err := helmenv.BuildRegistryClient(env.Settings, opts.ChartPathOpts.RegistryOptions())
-	if err != nil {
-		log.Warn("failed to initialize registry client", slog.Any("error", err))
-		return "", fmt.Errorf("registry client: %w", err)
-	}
-	env.Config.RegistryClient = regClient
-
 	client := action.NewShow(mode, env.Config)
 	applyOptions(client, opts)
-	client.SetRegistryClient(regClient)
 
 	chartPath, ch, err := helmenv.LocateAndLoadChart(chartRef, client.Version, client.Devel, env.Settings, client)
 	if err != nil {

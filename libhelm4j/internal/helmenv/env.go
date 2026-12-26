@@ -43,6 +43,23 @@ func NewWithNamespace(namespace string) (*Env, error) {
 	return NewWithOptions(Options{Namespace: namespace})
 }
 
+// NewForChart provisions an environment pinned to namespace, with a registry
+// client that can fetch chartRef using the settings in opts.
+func NewForChart(namespace, chartRef string, opts ChartPathOpts) (*Env, error) {
+	env, err := NewWithNamespace(namespace)
+	if err != nil {
+		return nil, err
+	}
+	registryOpts, err := opts.registryOptions(chartRef)
+	if err != nil {
+		return nil, err
+	}
+	if err := env.ConnectRegistry(registryOpts); err != nil {
+		return nil, err
+	}
+	return env, nil
+}
+
 // NewWithOptions provisions a fresh Helm CLI environment with explicit
 // initialization options for shared bootstrap settings.
 func NewWithOptions(opts Options) (*Env, error) {

@@ -64,22 +64,23 @@ func runLogin(log *slog.Logger, hostname string, opts Options) (string, error) {
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}
 
-	loginOpts := []action.RegistryLoginOpt{
-		action.WithInsecure(opts.Insecure),
-		action.WithPlainHTTPLogin(opts.PlainHTTP),
-	}
-	if opts.CertFile != "" {
-		loginOpts = append(loginOpts, action.WithCertFile(opts.CertFile))
-	}
-	if opts.KeyFile != "" {
-		loginOpts = append(loginOpts, action.WithKeyFile(opts.KeyFile))
-	}
-	if opts.CaFile != "" {
-		loginOpts = append(loginOpts, action.WithCAFile(opts.CaFile))
+	// Helm's own TLS login options panic on an unreadable certificate file, so the
+	// client is built with the TLS settings instead.
+	if err := env.ConnectRegistry(helmenv.RegistryOptions{
+		CertFile:              opts.CertFile,
+		KeyFile:               opts.KeyFile,
+		CaFile:                opts.CaFile,
+		InsecureSkipTLSVerify: opts.Insecure,
+	}); err != nil {
+		return "", err
 	}
 
 	client := action.NewRegistryLogin(env.Config)
-	if err := client.Run(io.Discard, hostname, opts.Username, opts.Password, loginOpts...); err != nil {
+	if err := client.Run(
+		io.Discard, hostname, opts.Username, opts.Password,
+		action.WithInsecure(opts.Insecure),
+		action.WithPlainHTTPLogin(opts.PlainHTTP),
+	); err != nil {
 		return "", fmt.Errorf("helm registry login: %w", err)
 	}
 
@@ -99,6 +100,10 @@ func runLogout(log *slog.Logger, hostname string) (string, error) {
 	env, err := helmenv.New()
 	if err != nil {
 		return "", fmt.Errorf("bootstrap helm: %w", err)
+	}
+
+	if err := env.ConnectRegistry(helmenv.RegistryOptions{}); err != nil {
+		return "", err
 	}
 
 	client := action.NewRegistryLogout(env.Config)

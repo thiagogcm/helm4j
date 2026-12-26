@@ -12,6 +12,11 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>The chart identity and version live on {@link ChartRef}; this type carries only the transport
  * and resolution concerns layered on top of it.
+ *
+ * @param credentials sent only to the host of {@code repositoryUrl} or, without one, to the host
+ *     that the chart reference names
+ * @param passCredentialsToAllHosts sends {@code credentials} to every host instead, including the
+ *     registries that chart dependencies name; use it only with trusted charts
  */
 public record ChartSource(
     @Nullable String repositoryUrl,

@@ -4,6 +4,7 @@ package push
 import (
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"helm.sh/helm/v4/pkg/action"
 
@@ -49,24 +50,28 @@ func Run(chartRef, remote string, opts Options) (string, error) {
 		return "", fmt.Errorf("bootstrap helm: %w", err)
 	}
 
-	pushOpts := []action.PushOpt{
-		action.WithPushConfig(env.Config),
-		action.WithPlainHTTP(opts.PlainHTTP),
-		action.WithInsecureSkipTLSVerify(opts.InsecureSkipTLSVerify),
-	}
-	if opts.CertFile != "" || opts.KeyFile != "" || opts.CaFile != "" {
-		pushOpts = append(pushOpts, action.WithTLSClientConfig(opts.CertFile, opts.KeyFile, opts.CaFile))
+	// The registry client reports the pushed reference and digest here; the push
+	// action itself returns no output.
+	var output strings.Builder
+	if err := env.ConnectRegistry(helmenv.RegistryOptions{
+		CertFile:              opts.CertFile,
+		KeyFile:               opts.KeyFile,
+		CaFile:                opts.CaFile,
+		InsecureSkipTLSVerify: opts.InsecureSkipTLSVerify,
+		PlainHTTP:             opts.PlainHTTP,
+		Out:                   &output,
+	}); err != nil {
+		return "", err
 	}
 
-	client := action.NewPushWithOpts(pushOpts...)
+	client := action.NewPushWithOpts(action.WithPushConfig(env.Config))
 	client.Settings = env.Settings
 
-	output, err := client.Run(chartRef, remote)
-	if err != nil {
+	if _, err := client.Run(chartRef, remote); err != nil {
 		return "", fmt.Errorf("helm push: %w", err)
 	}
 
-	resp := Response{Output: output}
+	resp := Response{Output: output.String()}
 	result, err := bridge.MarshalJSON(resp)
 	if err != nil {
 		return "", err
