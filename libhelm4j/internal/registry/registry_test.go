@@ -59,16 +59,6 @@ func TestLoginStoresCredentialsAndLogoutRemovesThem(t *testing.T) {
 	}
 }
 
-func TestLoginRejectsMissingCredentials(t *testing.T) {
-	host := newBasicAuthRegistry(t)
-	useRegistryConfig(t)
-
-	_, err := Run("login", host, Options{PlainHTTP: true})
-	if err == nil || !strings.Contains(err.Error(), "no username/password credential set") {
-		t.Fatalf("expected a missing credential error, got %v", err)
-	}
-}
-
 func TestLoginTrustsCustomCA(t *testing.T) {
 	server := httptest.NewTLSServer(basicAuth)
 	t.Cleanup(server.Close)

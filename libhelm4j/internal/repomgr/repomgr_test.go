@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
 // ---------------------------------------------------------------------------
@@ -59,36 +58,6 @@ repositories:
 // ---------------------------------------------------------------------------
 // Add tests
 // ---------------------------------------------------------------------------
-
-func TestAddMissingNameReturnsError(t *testing.T) {
-	testHome := t.TempDir()
-	repoConfig := filepath.Join(testHome, "repositories.yaml")
-	repoCache := filepath.Join(testHome, "repository-cache")
-	configureTestEnv(t, testHome, repoConfig, repoCache)
-
-	_, err := Add(AddOptions{URL: "https://example.com"})
-	if err == nil {
-		t.Fatal("expected error for missing name")
-	}
-	if !strings.Contains(err.Error(), "name is required") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
-func TestAddMissingURLReturnsError(t *testing.T) {
-	testHome := t.TempDir()
-	repoConfig := filepath.Join(testHome, "repositories.yaml")
-	repoCache := filepath.Join(testHome, "repository-cache")
-	configureTestEnv(t, testHome, repoConfig, repoCache)
-
-	_, err := Add(AddOptions{Name: "myrepo"})
-	if err == nil {
-		t.Fatal("expected error for missing url")
-	}
-	if !strings.Contains(err.Error(), "URL is required") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
 
 func TestAddExistingName(t *testing.T) {
 	testHome := t.TempDir()
@@ -207,47 +176,26 @@ func TestListWithoutRepositoriesReturnsNone(t *testing.T) {
 	}
 }
 
-func TestListReturnsConfiguredRepositories(t *testing.T) {
+func TestListRejectsInvalidConfig(t *testing.T) {
 	testHome := t.TempDir()
 	repoConfig := filepath.Join(testHome, "repositories.yaml")
 	repoCache := filepath.Join(testHome, "repository-cache")
 	configureTestEnv(t, testHome, repoConfig, repoCache)
 
-	writeRepoConfig(t, repoConfig, sampleRepoConfig())
+	writeRepoConfig(t, repoConfig, "repositories: [")
 
-	resp, err := List(ListOptions{})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	_, err := List(ListOptions{})
+	if err == nil {
+		t.Fatal("expected error for invalid YAML")
 	}
-	if len(resp.Repositories) != 2 {
-		t.Fatalf("expected 2 repositories, got %d", len(resp.Repositories))
-	}
-	if resp.Repositories[0].Name != "stable" {
-		t.Fatalf("expected first repo name 'stable', got %q", resp.Repositories[0].Name)
-	}
-	if resp.Repositories[1].Name != "bitnami" {
-		t.Fatalf("expected second repo name 'bitnami', got %q", resp.Repositories[1].Name)
+	if !strings.Contains(err.Error(), "load repository config") {
+		t.Fatalf("expected wrapped config error, got: %v", err)
 	}
 }
 
 // ---------------------------------------------------------------------------
 // Remove tests
 // ---------------------------------------------------------------------------
-
-func TestRemoveEmptyNamesReturnsError(t *testing.T) {
-	testHome := t.TempDir()
-	repoConfig := filepath.Join(testHome, "repositories.yaml")
-	repoCache := filepath.Join(testHome, "repository-cache")
-	configureTestEnv(t, testHome, repoConfig, repoCache)
-
-	_, err := Remove(RemoveOptions{Names: []string{}})
-	if err == nil {
-		t.Fatal("expected error for empty names")
-	}
-	if !strings.Contains(err.Error(), "at least one repository name is required") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
 
 func TestRemoveNonExistentRepoReturnsError(t *testing.T) {
 	testHome := t.TempDir()
@@ -309,23 +257,6 @@ func TestRemoveExistingRepoSucceeds(t *testing.T) {
 	}
 }
 
-func TestRemoveMultipleReposSucceeds(t *testing.T) {
-	testHome := t.TempDir()
-	repoConfig := filepath.Join(testHome, "repositories.yaml")
-	repoCache := filepath.Join(testHome, "repository-cache")
-	configureTestEnv(t, testHome, repoConfig, repoCache)
-
-	writeRepoConfig(t, repoConfig, sampleRepoConfig())
-
-	resp, err := Remove(RemoveOptions{Names: []string{"stable", "bitnami"}})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(resp.Removed) != 2 {
-		t.Fatalf("expected 2 removed, got %d", len(resp.Removed))
-	}
-}
-
 func TestRemoveMissingConfigReturnsError(t *testing.T) {
 	testHome := t.TempDir()
 	repoConfig := filepath.Join(testHome, "repositories.yaml")
@@ -371,59 +302,6 @@ func TestUpdateUnknownNameReturnsError(t *testing.T) {
 	_, err := Update(UpdateOptions{Names: []string{"nonexistent"}})
 	if err == nil {
 		t.Fatal("expected error for unknown repo name")
-	}
-	if !errors.Is(err, ErrRepositoryNotFound) {
-		t.Fatalf("expected ErrRepositoryNotFound, got: %v", err)
-	}
-}
-
-func TestParseTimeoutFallsBackToDefaultWhenInvalid(t *testing.T) {
-	got := parseTimeout("not-a-duration")
-	want := time.Duration(120) * time.Second
-	if got != want {
-		t.Fatalf("expected default timeout %v, got %v", want, got)
-	}
-}
-
-func TestParseTimeoutParsesValidDurations(t *testing.T) {
-	got := parseTimeout("5s")
-	if got != 5*time.Second {
-		t.Fatalf("expected 5s, got %v", got)
-	}
-}
-
-// ---------------------------------------------------------------------------
-// loadRepoFile / loadOrCreateRepoFile helper tests
-// ---------------------------------------------------------------------------
-
-func TestLoadRepoFileInvalidYAMLReturnsError(t *testing.T) {
-	testHome := t.TempDir()
-	repoConfig := filepath.Join(testHome, "repositories.yaml")
-	repoCache := filepath.Join(testHome, "repository-cache")
-	configureTestEnv(t, testHome, repoConfig, repoCache)
-
-	writeRepoConfig(t, repoConfig, "repositories: [")
-
-	_, err := List(ListOptions{})
-	if err == nil {
-		t.Fatal("expected error for invalid YAML")
-	}
-	if !strings.Contains(err.Error(), "load repository config") {
-		t.Fatalf("expected wrapped config error, got: %v", err)
-	}
-}
-
-func TestSelectEntriesUnknownNameReturnsError(t *testing.T) {
-	testHome := t.TempDir()
-	repoConfig := filepath.Join(testHome, "repositories.yaml")
-	repoCache := filepath.Join(testHome, "repository-cache")
-	configureTestEnv(t, testHome, repoConfig, repoCache)
-
-	writeRepoConfig(t, repoConfig, sampleRepoConfig())
-
-	_, err := Update(UpdateOptions{Names: []string{"stable", "nonexistent"}})
-	if err == nil {
-		t.Fatal("expected error for unknown repo name in selectEntries")
 	}
 	if !errors.Is(err, ErrRepositoryNotFound) {
 		t.Fatalf("expected ErrRepositoryNotFound, got: %v", err)

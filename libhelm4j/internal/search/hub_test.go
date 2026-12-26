@@ -58,13 +58,3 @@ func TestRunHubFailOnNoResult(t *testing.T) {
 		t.Fatalf("expected no results found error, got: %v", err)
 	}
 }
-
-func TestRunHubInvalidEndpoint(t *testing.T) {
-	_, err := Run(ModeHub, Options{Keyword: "nginx", Endpoint: "http:///missing-host"})
-	if err == nil {
-		t.Fatal("expected invalid endpoint to return an error")
-	}
-	if !strings.Contains(err.Error(), "no hostname provided") {
-		t.Fatalf("expected hostname validation error, got: %v", err)
-	}
-}

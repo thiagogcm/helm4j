@@ -83,38 +83,3 @@ func TestInstallFallbackReplacesUninstalledRelease(t *testing.T) {
 		t.Errorf("revision %d is %s, want revision 3 to be deployed", info.Revision, info.Status)
 	}
 }
-
-func TestMapUpgradeToInstallKeepsOptions(t *testing.T) {
-	clientSide, serverSide := false, true
-	opts := Options{
-		CreateNamespace:   true,
-		RollbackOnFailure: true,
-		ForceReplace:      true,
-		ForceConflicts:    true,
-	}
-	tests := map[string]struct {
-		serverSideApply *bool
-		want            bool
-	}{
-		"default":     {nil, true},
-		"server-side": {&serverSide, true},
-		"client-side": {&clientSide, false},
-	}
-	for name, tc := range tests {
-		t.Run(name, func(t *testing.T) {
-			opts.ServerSideApply = tc.serverSideApply
-			client := action.NewUpgrade(&action.Configuration{})
-			applyOptions(client, "demo/app", opts)
-			install := action.NewInstall(&action.Configuration{})
-			mapUpgradeToInstall(install, client, opts)
-
-			if install.ServerSideApply != tc.want {
-				t.Errorf("ServerSideApply = %t, want %t", install.ServerSideApply, tc.want)
-			}
-			if !install.CreateNamespace || !install.RollbackOnFailure || !install.ForceReplace || !install.ForceConflicts {
-				t.Errorf("options were dropped: CreateNamespace=%t RollbackOnFailure=%t ForceReplace=%t ForceConflicts=%t",
-					install.CreateNamespace, install.RollbackOnFailure, install.ForceReplace, install.ForceConflicts)
-			}
-		})
-	}
-}

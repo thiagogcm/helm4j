@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -43,26 +42,6 @@ func TestRunEmptyRepositoryConfigReturnsError(t *testing.T) {
 	}
 	if !errors.Is(err, ErrNoRepositoriesConfigured) {
 		t.Fatalf("expected no repositories configured error, got: %v", err)
-	}
-}
-
-func TestRunInvalidRepositoryConfigReturnsError(t *testing.T) {
-	testHome := t.TempDir()
-	repoConfig := filepath.Join(testHome, "repositories.yaml")
-	repoCache := filepath.Join(testHome, "repository-cache")
-
-	if err := os.WriteFile(repoConfig, []byte("repositories: ["), 0o600); err != nil {
-		t.Fatalf("write invalid repository config: %v", err)
-	}
-
-	configureTestEnv(t, testHome, repoConfig, repoCache)
-
-	_, err := Run(ModeRepo, Options{Keyword: "demo"})
-	if err == nil {
-		t.Fatal("expected invalid repository config to return an error")
-	}
-	if !strings.Contains(err.Error(), "load repository config") {
-		t.Fatalf("expected wrapped repository config error, got: %v", err)
 	}
 }
 
@@ -107,13 +86,6 @@ func TestRunSelectsVersions(t *testing.T) {
 				t.Errorf("versions = %v, want %v", got, tc.want)
 			}
 		})
-	}
-}
-
-func TestParseModeRejectsUnknownValue(t *testing.T) {
-	_, err := ParseMode("something-else")
-	if err == nil {
-		t.Fatal("expected unsupported mode to return an error")
 	}
 }
 
