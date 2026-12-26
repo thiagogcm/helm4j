@@ -34,6 +34,7 @@ type Options struct {
 	SubNotes                 bool              `json:"subNotes,omitempty"`
 	EnableDNS                bool              `json:"enableDns,omitempty"`
 	IncludeCRDs              bool              `json:"includeCrds,omitempty"`
+	DependencyUpdate         bool              `json:"dependencyUpdate,omitempty"`
 	APIVersions              []string          `json:"apiVersions,omitempty"`
 	Values                   map[string]any    `json:"values,omitempty"`
 	Labels                   map[string]string `json:"labels,omitempty"`
@@ -54,9 +55,6 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 		slog.String("chartRef", chartRef),
 	)
 
-	if strings.TrimSpace(releaseName) == "" && !opts.GenerateName {
-		return "", errors.New("release name is required (or set generateName)")
-	}
 	if strings.TrimSpace(chartRef) == "" {
 		return "", errors.New("chart reference is required")
 	}
@@ -69,13 +67,20 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 	}
 
 	client := action.NewInstall(env.Config)
-	client.ReleaseName = releaseName
 	client.DryRunStrategy = action.DryRunStrategy("client")
 	client.Namespace = env.Settings.Namespace()
 	applyOptions(client, chartRef, opts)
 
-	_, ch, err := helmenv.LocateAndLoadChart(chartRef, env.Settings, client)
+	client.ReleaseName, err = releaseutil.ResolveName(client, releaseName, chartRef)
 	if err != nil {
+		return "", err
+	}
+
+	ch, err := helmenv.LoadCompleteChart(env, chartRef, opts.ChartPathOpts, opts.DependencyUpdate, client)
+	if err != nil {
+		return "", err
+	}
+	if err := helmenv.CheckInstallable(ch); err != nil {
 		return "", err
 	}
 
@@ -94,9 +99,9 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 		return "", fmt.Errorf("map release: %w", err)
 	}
 
-	manifest := ""
-	if acc, accErr := release.NewAccessor(rel); accErr == nil {
-		manifest = acc.Manifest()
+	manifest, err := renderedManifest(rel, !opts.DisableHooks)
+	if err != nil {
+		return "", err
 	}
 
 	resp := Response{Release: info, Manifest: manifest}
@@ -107,6 +112,24 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 
 	log.Debug("helm template completed successfully")
 	return result, nil
+}
+
+// renderedManifest returns the resources of rel as one YAML stream. Helm keeps
+// hooks apart from the manifest, so they follow it if includeHooks is true.
+func renderedManifest(rel release.Releaser, includeHooks bool) (string, error) {
+	accessor, err := release.NewAccessor(rel)
+	if err != nil {
+		return "", fmt.Errorf("read release: %w", err)
+	}
+	if !includeHooks {
+		return accessor.Manifest(), nil
+	}
+	var manifest strings.Builder
+	manifest.WriteString(accessor.Manifest())
+	for hook := range releaseutil.V1Hooks(accessor.Hooks()) {
+		fmt.Fprintf(&manifest, "---\n# Source: %s\n%s\n", hook.Path, hook.Manifest)
+	}
+	return manifest.String(), nil
 }
 
 func applyOptions(client *action.Install, chartRef string, opts Options) {

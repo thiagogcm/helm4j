@@ -49,6 +49,9 @@ func (c ChartPathOpts) ApplyTo(cpo *action.ChartPathOptions, chartRef string) {
 	cpo.CaFile = c.CaFile
 	cpo.PassCredentialsAll = c.PassCredentialsAll
 	cpo.Verify = c.Verify
+	if c.Verify {
+		cpo.Keyring = VerificationKeyring(c.Keyring)
+	}
 }
 
 // versionConstraint returns the version to request for chartRef. Devel applies

@@ -3,12 +3,10 @@
 package install
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
-	"time"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/kube"
@@ -76,13 +74,10 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 		return "", errors.New("chart reference is required")
 	}
 
-	if opts.Timeout != "" {
-		_, err := time.ParseDuration(opts.Timeout)
-		if err != nil {
-			return "", fmt.Errorf("invalid timeout %q: %w", opts.Timeout, err)
-		}
+	timeout, err := bridge.ParseTimeout(opts.Timeout)
+	if err != nil {
+		return "", err
 	}
-
 	if err := bridge.ValidateWaitStrategy(opts.Wait); err != nil {
 		return "", err
 	}
@@ -99,26 +94,21 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 	// --- configure the install action ---
 	client := action.NewInstall(env.Config)
 	client.Namespace = env.Settings.Namespace()
+	client.Timeout = timeout
 	applyOptions(client, chartRef, opts)
 
-	// Use NameAndChart to handle generateName, nameTemplate, and mutual
-	// exclusion validations exactly like the Helm CLI.
-	name, _, err := client.NameAndChart([]string{releaseName, chartRef})
+	client.ReleaseName, err = releaseutil.ResolveName(client, releaseName, chartRef)
 	if err != nil {
-		return "", fmt.Errorf("resolve name and chart: %w", err)
-	}
-	client.ReleaseName = name
-
-	// --- locate and load the chart ---
-	chartPath, ch, err := helmenv.LocateAndLoadChart(chartRef, env.Settings, client)
-	if err != nil {
-		log.Warn("failed to locate or load chart", slog.Any("error", err))
 		return "", err
 	}
 
-	// --- dependency preflight ---
-	ch, err = helmenv.EnsureDependencies(env, ch, chartPath, chartRef, opts.DependencyUpdate, client)
+	// --- locate and load the chart ---
+	ch, err := helmenv.LoadCompleteChart(env, chartRef, opts.ChartPathOpts, opts.DependencyUpdate, client)
 	if err != nil {
+		log.Warn("failed to load chart", slog.Any("error", err))
+		return "", err
+	}
+	if err := helmenv.CheckInstallable(ch); err != nil {
 		return "", err
 	}
 
@@ -128,14 +118,7 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 		vals = map[string]any{}
 	}
 
-	ctx := context.Background()
-	if client.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, client.Timeout)
-		defer cancel()
-	}
-
-	rel, err := client.RunWithContext(ctx, ch, vals)
+	rel, err := client.Run(ch, vals)
 	if err != nil {
 		log.Warn("helm install command failed", slog.Any("error", err))
 		return "", fmt.Errorf("helm install: %w", err)
@@ -199,10 +182,5 @@ func applyOptions(client *action.Install, chartRef string, opts Options) {
 
 	if opts.Wait != "" {
 		client.WaitStrategy = kube.WaitStrategy(opts.Wait)
-	}
-
-	if opts.Timeout != "" {
-		d, _ := time.ParseDuration(opts.Timeout) // already validated above in Run
-		client.Timeout = d
 	}
 }

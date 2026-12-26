@@ -140,6 +140,7 @@ func runBuildOrUpdate(chartPath string, opts Options, update bool, log *slog.Log
 
 	if opts.Verify {
 		man.Verify = downloader.VerifyAlways
+		man.Keyring = helmenv.VerificationKeyring(opts.Keyring)
 	}
 
 	if update {

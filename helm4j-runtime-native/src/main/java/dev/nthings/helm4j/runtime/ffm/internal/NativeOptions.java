@@ -145,6 +145,7 @@ final class NativeOptions {
 
     putIfNonNull(options, "namespace", request.namespace());
     options.put("install", request.install());
+    options.put("createNamespace", request.createNamespace());
     putIfNonNull(options, "dryRun", dryRunModeValue(request.dryRun()));
     options.put("wait", waitModeWireValue(request.waitMode()));
     options.put("waitForJobs", request.waitForJobs());
@@ -244,6 +245,7 @@ final class NativeOptions {
     options.put("subNotes", request.subNotes());
     options.put("enableDns", request.enableDns());
     options.put("includeCrds", request.includeCrds());
+    options.put("dependencyUpdate", request.dependencyUpdate());
 
     if (!request.apiVersions().isEmpty()) {
       options.put("apiVersions", request.apiVersions());
@@ -392,7 +394,11 @@ final class NativeOptions {
     putIfNonNull(options, "caFile", tls.certificateAuthorityFile());
   }
 
-  private static void putApplyStrategy(Map<String, Object> options, ApplyStrategy applyStrategy) {
+  private static void putApplyStrategy(
+      Map<String, Object> options, @Nullable ApplyStrategy applyStrategy) {
+    if (applyStrategy == null) {
+      return;
+    }
     options.put("forceConflicts", applyStrategy.forceConflicts());
     options.put("serverSideApply", applyStrategy.serverSideApply());
   }
@@ -401,8 +407,7 @@ final class NativeOptions {
     return dryRunMode == null ? null : dryRunMode.wireValue();
   }
 
-  // Helm v4 errors when "wait" is omitted; default to WATCHER so the SDK contract
-  // that an unspecified strategy yields Helm's documented default still holds.
+  // Helm v4 errors when "wait" is omitted.
   private static String waitModeWireValue(@Nullable WaitMode waitMode) {
     return (waitMode == null ? WaitMode.WATCHER : waitMode).wireValue();
   }

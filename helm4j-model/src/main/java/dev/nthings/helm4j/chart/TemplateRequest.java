@@ -23,6 +23,7 @@ public record TemplateRequest(
     boolean subNotes,
     boolean enableDns,
     boolean includeCrds,
+    boolean dependencyUpdate,
     List<String> apiVersions,
     Map<String, @Nullable Object> values,
     Map<String, String> labels) {
@@ -57,6 +58,7 @@ public record TemplateRequest(
     private boolean subNotes;
     private boolean enableDns;
     private boolean includeCrds;
+    private boolean dependencyUpdate;
     private @Nullable List<String> apiVersions;
     private @Nullable Map<String, @Nullable Object> values;
     private @Nullable Map<String, String> labels;
@@ -128,6 +130,12 @@ public record TemplateRequest(
       return this;
     }
 
+    /** Downloads the dependencies that the chart declares but does not hold. */
+    public Builder dependencyUpdate(boolean value) {
+      this.dependencyUpdate = value;
+      return this;
+    }
+
     public Builder apiVersions(List<String> value) {
       this.apiVersions = value;
       return this;
@@ -158,6 +166,7 @@ public record TemplateRequest(
           subNotes,
           enableDns,
           includeCrds,
+          dependencyUpdate,
           apiVersions,
           values,
           labels);

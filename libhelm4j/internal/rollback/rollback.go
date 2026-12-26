@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
-	"time"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/kube"
@@ -55,6 +54,10 @@ func Run(releaseName string, opts Options) (string, error) {
 		return "", errors.New("release name is required")
 	}
 
+	timeout, err := bridge.ParseTimeout(opts.Timeout)
+	if err != nil {
+		return "", err
+	}
 	if err := bridge.ValidateWaitStrategy(opts.Wait); err != nil {
 		return "", err
 	}
@@ -85,14 +88,7 @@ func Run(releaseName string, opts Options) (string, error) {
 	if opts.Wait != "" {
 		client.WaitStrategy = kube.WaitStrategy(opts.Wait)
 	}
-
-	if opts.Timeout != "" {
-		d, parseErr := time.ParseDuration(opts.Timeout)
-		if parseErr != nil {
-			return "", fmt.Errorf("invalid timeout %q: %w", opts.Timeout, parseErr)
-		}
-		client.Timeout = d
-	}
+	client.Timeout = timeout
 
 	err = client.Run(releaseName)
 	if err != nil {

@@ -43,9 +43,16 @@ Every request-based operation has two overloads: a `Consumer<Builder>` for inlin
 | `getNotes`    | `GetRelease`       | `GetNotesResult`           |
 | `getMetadata` | `GetRelease`       | `GetMetadataResult`        |
 
-Requests without a `namespace` use the first one set by the `HELM_NAMESPACE` environment variable or the current kubeconfig context, and otherwise `default`. `upgrade` with `install(true)` creates the namespace of a new release only when the request names it.
+Requests without a `namespace` use the first one set by the `HELM_NAMESPACE` environment variable or the current kubeconfig context, and otherwise `default`. `install`, and `upgrade` with `install(true)`, create a missing namespace only with `createNamespace(true)`.
 
-Release mutations expose Helm v4 wait modes through `WaitMode` and apply behavior through `ApplyStrategy`. Pending work is represented by `Release.status()`.
+These options shape every release change:
+
+| Option          | Without it                                                                                    |
+| --------------- | --------------------------------------------------------------------------------------------- |
+| `waitMode`      | `WATCHER`: the call returns when the resources are ready                                      |
+| `timeout`       | 5 minutes. The limit applies to each Kubernetes wait, such as one hook, not to the whole call |
+| `applyStrategy` | `install` uses server-side apply. `upgrade` and `rollback` keep the strategy of the release   |
+| `maxHistory`    | Helm keeps every revision                                                                     |
 
 Helm4J applies resources with the field manager `helm`, like the Helm CLI, so both can manage the same release.
 
@@ -73,6 +80,8 @@ ChartRef.local(Path.of("charts/my-chart"));
 ```
 
 A chart reference without a version resolves to the latest stable version. Set `includePreReleaseVersions` on `ChartSource` to let pre-releases count as the latest. It has no effect when the reference selects a version, including through an OCI tag or digest.
+
+`install`, `upgrade`, and `template` reject a chart that lacks a dependency it declares. Set `dependencyUpdate(true)` to download the missing ones. The rendered manifest of `template` includes hooks unless `disableHooks` is set.
 
 In `values`, `null` removes a default value of the chart.
 

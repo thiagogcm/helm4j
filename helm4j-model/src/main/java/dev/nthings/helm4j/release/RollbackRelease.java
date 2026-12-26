@@ -1,7 +1,6 @@
 package dev.nthings.helm4j.release;
 
 import java.time.Duration;
-import java.util.Objects;
 
 import dev.nthings.helm4j.internal.model.ModelSupport;
 
@@ -21,13 +20,12 @@ public record RollbackRelease(
     boolean forceReplace,
     boolean cleanupOnFail,
     int maxHistory,
-    ApplyStrategy applyStrategy) {
+    @Nullable ApplyStrategy applyStrategy) {
 
   public RollbackRelease {
     releaseName = ModelSupport.normalizeBlankToNull(releaseName);
     namespace = ModelSupport.normalizeBlankToNull(namespace);
     description = ModelSupport.normalizeBlankToNull(description);
-    applyStrategy = Objects.requireNonNullElse(applyStrategy, ApplyStrategy.SERVER_SIDE_APPLY);
   }
 
   public static Builder builder() {
@@ -47,7 +45,7 @@ public record RollbackRelease(
     private boolean forceReplace;
     private boolean cleanupOnFail;
     private int maxHistory;
-    private ApplyStrategy applyStrategy = ApplyStrategy.SERVER_SIDE_APPLY;
+    private @Nullable ApplyStrategy applyStrategy;
 
     private Builder() {}
 
@@ -111,6 +109,7 @@ public record RollbackRelease(
       return this;
     }
 
+    /** Changes how the release applies resources. Without it, the release keeps its strategy. */
     public Builder applyStrategy(ApplyStrategy value) {
       this.applyStrategy = value;
       return this;

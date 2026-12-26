@@ -24,6 +24,7 @@ import dev.nthings.helm4j.chart.TemplateRequest;
 import dev.nthings.helm4j.errors.HelmCommandException;
 import dev.nthings.helm4j.registry.RegistryLogin;
 import dev.nthings.helm4j.registry.RegistryLogout;
+import dev.nthings.helm4j.release.ApplyStrategy;
 import dev.nthings.helm4j.release.DryRunMode;
 import dev.nthings.helm4j.release.GetRelease;
 import dev.nthings.helm4j.release.InstallRelease;
@@ -144,7 +145,7 @@ class NativeOptionsTest {
                             .releaseName("demo")
                             .namespace("demo")
                             .timeout(TIMEOUT)
-                            .filter(List.of("name=demo"))
+                            .filter(List.of("demo-test"))
                             .build())),
         operation(
             "template",
@@ -314,6 +315,7 @@ class NativeOptionsTest {
         .waitMode(WaitMode.HOOK_ONLY)
         .timeout(TIMEOUT)
         .description("demo")
+        .applyStrategy(ApplyStrategy.CLIENT_SIDE_APPLY)
         .values(VALUES)
         .labels(LABELS)
         .build();
@@ -338,6 +340,7 @@ class NativeOptionsTest {
         .dryRun(DryRunMode.CLIENT)
         .timeout(TIMEOUT)
         .waitMode(WaitMode.HOOK_ONLY)
+        .applyStrategy(ApplyStrategy.CLIENT_SIDE_APPLY)
         .build();
   }
 

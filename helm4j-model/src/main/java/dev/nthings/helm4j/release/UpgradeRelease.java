@@ -17,6 +17,7 @@ public record UpgradeRelease(
     ChartSource source,
     @Nullable String namespace,
     boolean install,
+    boolean createNamespace,
     @Nullable DryRunMode dryRun,
     @Nullable WaitMode waitMode,
     boolean waitForJobs,
@@ -36,7 +37,7 @@ public record UpgradeRelease(
     boolean reuseValues,
     boolean resetValues,
     boolean resetThenReuseValues,
-    ApplyStrategy applyStrategy,
+    @Nullable ApplyStrategy applyStrategy,
     Map<String, @Nullable Object> values,
     Map<String, String> labels) {
 
@@ -46,7 +47,6 @@ public record UpgradeRelease(
     source = Objects.requireNonNullElseGet(source, ChartSource::defaults);
     namespace = ModelSupport.normalizeBlankToNull(namespace);
     description = ModelSupport.normalizeBlankToNull(description);
-    applyStrategy = Objects.requireNonNullElse(applyStrategy, ApplyStrategy.SERVER_SIDE_APPLY);
     values = ModelSupport.immutableValuesOrEmpty(values);
     labels = ModelSupport.immutableMapOrEmpty(labels);
   }
@@ -61,6 +61,7 @@ public record UpgradeRelease(
     private @Nullable ChartSource source;
     private @Nullable String namespace;
     private boolean install;
+    private boolean createNamespace;
     private @Nullable DryRunMode dryRun;
     private @Nullable WaitMode waitMode;
     private boolean waitForJobs;
@@ -80,7 +81,7 @@ public record UpgradeRelease(
     private boolean reuseValues;
     private boolean resetValues;
     private boolean resetThenReuseValues;
-    private ApplyStrategy applyStrategy = ApplyStrategy.SERVER_SIDE_APPLY;
+    private @Nullable ApplyStrategy applyStrategy;
     private @Nullable Map<String, @Nullable Object> values;
     private @Nullable Map<String, String> labels;
 
@@ -106,8 +107,15 @@ public record UpgradeRelease(
       return this;
     }
 
+    /** Installs the release if it does not exist, or if it is uninstalled with its history kept. */
     public Builder install(boolean value) {
       this.install = value;
+      return this;
+    }
+
+    /** Creates the namespace of the release when {@link #install(boolean)} installs it. */
+    public Builder createNamespace(boolean value) {
+      this.createNamespace = value;
       return this;
     }
 
@@ -206,6 +214,7 @@ public record UpgradeRelease(
       return this;
     }
 
+    /** Changes how the release applies resources. Without it, the release keeps its strategy. */
     public Builder applyStrategy(ApplyStrategy value) {
       this.applyStrategy = value;
       return this;
@@ -228,6 +237,7 @@ public record UpgradeRelease(
           source,
           namespace,
           install,
+          createNamespace,
           dryRun,
           waitMode,
           waitForJobs,
