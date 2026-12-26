@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"helm.sh/helm/v4/pkg/kube"
 
@@ -81,6 +82,23 @@ func ValidateWaitStrategy(value string) error {
 		return fmt.Errorf("invalid wait strategy %q: must be one of %q, %q, %q",
 			value, kube.StatusWatcherStrategy, kube.LegacyStrategy, kube.HookOnlyStrategy)
 	}
+}
+
+// DefaultTimeout bounds each wait for Kubernetes when a request sets no
+// timeout. It is the default of the Helm CLI. Helm's actions have none.
+const DefaultTimeout = 5 * time.Minute
+
+// ParseTimeout decodes the timeout option of a release operation. Empty input
+// yields [DefaultTimeout].
+func ParseTimeout(value string) (time.Duration, error) {
+	if value == "" {
+		return DefaultTimeout, nil
+	}
+	timeout, err := time.ParseDuration(value)
+	if err != nil {
+		return 0, fmt.Errorf("invalid timeout %q: %w", value, err)
+	}
+	return timeout, nil
 }
 
 // parseOptions rejects members that the target options type does not declare,

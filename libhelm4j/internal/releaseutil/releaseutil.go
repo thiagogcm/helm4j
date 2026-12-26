@@ -3,29 +3,47 @@
 package releaseutil
 
 import (
+	"cmp"
 	"fmt"
 	"iter"
+	"slices"
 	"time"
 
+	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart"
 	"helm.sh/helm/v4/pkg/release"
 	v1release "helm.sh/helm/v4/pkg/release/v1"
 )
 
-// IsAllUninstalled returns true when every release in the history has the
-// "uninstalled" status, indicating the release was deleted and can be
-// re-installed via an upgrade --install flow.
-func IsAllUninstalled(releases []release.Releaser) bool {
-	for _, r := range releases {
-		acc, err := release.NewAccessor(r)
-		if err != nil {
-			return false
-		}
-		if acc.Status() != "uninstalled" {
-			return false
+// ResolveName returns the release name for an install or a rendering: name, or
+// one derived from the client's GenerateName or NameTemplate when name is empty.
+func ResolveName(client *action.Install, name, chartRef string) (string, error) {
+	args := []string{chartRef}
+	if name != "" {
+		args = []string{name, chartRef}
+	}
+	resolved, _, err := client.NameAndChart(args)
+	if err != nil {
+		return "", fmt.Errorf("resolve release name: %w", err)
+	}
+	return resolved, nil
+}
+
+// History returns every stored revision of a release, oldest first. Helm's own
+// history action returns them in the order of the storage backend.
+func History(cfg *action.Configuration, name string) ([]ReleaseInfo, error) {
+	releases, err := action.NewHistory(cfg).Run(name)
+	if err != nil {
+		return nil, err
+	}
+	infos := make([]ReleaseInfo, len(releases))
+	for i, rel := range releases {
+		if infos[i], err = MapRelease(rel); err != nil {
+			return nil, fmt.Errorf("map release: %w", err)
 		}
 	}
-	return true
+	slices.SortFunc(infos, func(a, b ReleaseInfo) int { return cmp.Compare(a.Revision, b.Revision) })
+	return infos, nil
 }
 
 // ReleaseInfo is the structured release payload returned on success.

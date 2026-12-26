@@ -3,17 +3,16 @@
 package upgrade
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
-	"time"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart"
 	"helm.sh/helm/v4/pkg/kube"
+	"helm.sh/helm/v4/pkg/release/common"
 	"helm.sh/helm/v4/pkg/storage/driver"
 
 	"github.com/thiagogcm/libhelm4j/internal/bridge"
@@ -31,6 +30,7 @@ type Options struct {
 
 	// Upgrade behaviour
 	Install                  bool   `json:"install,omitempty"`
+	CreateNamespace          bool   `json:"createNamespace,omitempty"`
 	DryRun                   string `json:"dryRun,omitempty"`
 	Wait                     string `json:"wait,omitempty"`
 	WaitForJobs              bool   `json:"waitForJobs,omitempty"`
@@ -77,13 +77,10 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 	if strings.TrimSpace(chartRef) == "" {
 		return "", errors.New("chart reference is required")
 	}
-	if opts.Timeout != "" {
-		_, err := time.ParseDuration(opts.Timeout)
-		if err != nil {
-			return "", fmt.Errorf("invalid timeout %q: %w", opts.Timeout, err)
-		}
+	timeout, err := bridge.ParseTimeout(opts.Timeout)
+	if err != nil {
+		return "", err
 	}
-
 	if err := bridge.ValidateWaitStrategy(opts.Wait); err != nil {
 		return "", err
 	}
@@ -97,15 +94,10 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 
 	client := action.NewUpgrade(env.Config)
 	client.Namespace = env.Settings.Namespace()
+	client.Timeout = timeout
 	applyOptions(client, chartRef, opts)
 
-	chartPath, ch, err := helmenv.LocateAndLoadChart(chartRef, env.Settings, client)
-	if err != nil {
-		return "", err
-	}
-
-	// --- dependency preflight ---
-	ch, err = helmenv.EnsureDependencies(env, ch, chartPath, chartRef, opts.DependencyUpdate, client)
+	ch, err := helmenv.LoadCompleteChart(env, chartRef, opts.ChartPathOpts, opts.DependencyUpdate, client)
 	if err != nil {
 		return "", err
 	}
@@ -115,19 +107,12 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 		vals = map[string]any{}
 	}
 
-	ctx := context.Background()
-	if client.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, client.Timeout)
-		defer cancel()
-	}
-
 	// When install=true, check release history and fall back to install
 	// if the release does not exist. The Upgrade.Install field in the Helm
 	// SDK is informational only — the actual fallback must be done here,
 	// mirroring what the Helm CLI does in pkg/cmd/upgrade.go.
 	if opts.Install {
-		rel, fallbackErr := installFallback(ctx, env, client, releaseName, ch, vals, opts)
+		rel, fallbackErr := installFallback(env, client, releaseName, ch, vals, opts)
 		if fallbackErr == nil {
 			// Fallback to install succeeded — return the install result.
 			if rel != nil {
@@ -139,7 +124,7 @@ func Run(releaseName, chartRef string, opts Options) (string, error) {
 		}
 	}
 
-	rel, err := client.RunWithContext(ctx, releaseName, ch, vals)
+	rel, err := client.Run(releaseName, ch, vals)
 	if err != nil {
 		return "", fmt.Errorf("helm upgrade: %w", err)
 	}
@@ -158,35 +143,32 @@ func marshalResponse(rel any) (string, error) {
 }
 
 // installFallback checks whether the release already exists. If it does not
-// (or is fully uninstalled), it performs an install and returns the resulting
-// release. If the release exists, it returns (nil, nil) to signal the caller
+// (or its last revision is uninstalled), it performs an install and returns the
+// resulting release. If the release exists, it returns (nil, nil) to signal the caller
 // should proceed with a normal upgrade.
-func installFallback(ctx context.Context, env *helmenv.Env, upgradeClient *action.Upgrade, releaseName string, ch chart.Charter, vals map[string]any, opts Options) (any, error) {
-	hist := action.NewHistory(env.Config)
-	hist.Max = 1
-	versions, histErr := hist.Run(releaseName)
-
-	needInstall := false
-	if histErr != nil {
-		if errors.Is(histErr, driver.ErrReleaseNotFound) {
-			needInstall = true
-		} else {
-			return nil, fmt.Errorf("history lookup: %w", histErr)
-		}
-	} else if len(versions) > 0 && releaseutil.IsAllUninstalled(versions) {
-		needInstall = true
+func installFallback(env *helmenv.Env, upgradeClient *action.Upgrade, releaseName string, ch chart.Charter, vals map[string]any, opts Options) (any, error) {
+	revisions, err := releaseutil.History(env.Config, releaseName)
+	notFound := errors.Is(err, driver.ErrReleaseNotFound)
+	if err != nil && !notFound {
+		return nil, fmt.Errorf("history lookup: %w", err)
 	}
-
-	if !needInstall {
+	uninstalled := len(revisions) > 0 && revisions[len(revisions)-1].Status == common.StatusUninstalled.String()
+	if !notFound && !uninstalled {
 		// Release exists — caller should proceed with normal upgrade.
 		return nil, nil
+	}
+
+	if err := helmenv.CheckInstallable(ch); err != nil {
+		return nil, err
 	}
 
 	inst := action.NewInstall(env.Config)
 	mapUpgradeToInstall(inst, upgradeClient, opts)
 	inst.ReleaseName = releaseName
+	// Helm reuses the name of an uninstalled release only for a replacement.
+	inst.Replace = uninstalled
 
-	rel, err := inst.RunWithContext(ctx, ch, vals)
+	rel, err := inst.Run(ch, vals)
 	if err != nil {
 		return nil, fmt.Errorf("helm install (via upgrade --install): %w", err)
 	}
@@ -209,9 +191,13 @@ func mapUpgradeToInstall(inst *action.Install, upgrade *action.Upgrade, opts Opt
 	inst.EnableDNS = upgrade.EnableDNS
 	inst.TakeOwnership = upgrade.TakeOwnership
 	inst.Labels = upgrade.Labels
-	// Create only a namespace that the request names. The current namespace,
-	// used otherwise, is not ours to create or label.
-	inst.CreateNamespace = opts.Namespace != ""
+	inst.RollbackOnFailure = upgrade.RollbackOnFailure
+	inst.ForceReplace = upgrade.ForceReplace
+	inst.ForceConflicts = upgrade.ForceConflicts
+	// A new release has no earlier apply method to keep, so "auto" applies on
+	// the server, like the default of an install.
+	inst.ServerSideApply = upgrade.ServerSideApply != "false"
+	inst.CreateNamespace = opts.CreateNamespace
 }
 
 func applyOptions(client *action.Upgrade, chartRef string, opts Options) {
@@ -244,9 +230,5 @@ func applyOptions(client *action.Upgrade, chartRef string, opts Options) {
 	}
 	if opts.Wait != "" {
 		client.WaitStrategy = kube.WaitStrategy(opts.Wait)
-	}
-	if opts.Timeout != "" {
-		d, _ := time.ParseDuration(opts.Timeout) // already validated above in Run
-		client.Timeout = d
 	}
 }

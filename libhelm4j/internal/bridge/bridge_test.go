@@ -6,6 +6,7 @@ import (
 	"maps"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestEncodeErrorAlwaysReturnsValidJSON(t *testing.T) {
@@ -40,6 +41,26 @@ func TestEncodeErrorWithContext(t *testing.T) {
 	}
 	if decoded["stage"] != "runShow" {
 		t.Fatalf("expected stage runShow, got %q", decoded["stage"])
+	}
+}
+
+func TestParseTimeout(t *testing.T) {
+	tests := map[string]struct {
+		value   string
+		want    time.Duration
+		wantErr bool
+	}{
+		"unset":   {"", 5 * time.Minute, false},
+		"set":     {"1500ms", 1500 * time.Millisecond, false},
+		"invalid": {"soon", 0, true},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			got, err := ParseTimeout(tc.value)
+			if got != tc.want || (err != nil) != tc.wantErr {
+				t.Errorf("ParseTimeout(%q) = %v, %v, want %v, error %t", tc.value, got, err, tc.want, tc.wantErr)
+			}
+		})
 	}
 }
 
