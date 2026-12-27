@@ -21,7 +21,7 @@ func TestTestOmitsTestsThatDidNotRun(t *testing.T) {
 	helmtest.Store(t, "default", rel)
 
 	runs, err := release.Test(t.Context(), helmtest.Env(), release.TestRequest{
-		Target:  release.Target{Name: "demo"},
+		Name:    "demo",
 		Options: release.TestOptions{Only: []string{"other"}},
 	})
 	if err != nil {
