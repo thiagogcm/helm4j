@@ -28,7 +28,6 @@ public abstract sealed class DeployOptions<T extends DeployOptions<T>>
   private boolean skipCrds;
   private boolean disableHooks;
   private boolean disableOpenApiValidation;
-  private boolean forceReplace;
   private @Nullable ApplyStrategy applyStrategy;
   private boolean subchartNotes;
   private boolean enableDns;
@@ -105,12 +104,6 @@ public abstract sealed class DeployOptions<T extends DeployOptions<T>>
   /** Accepts resources that do not match the schema of the API server. */
   public T disableOpenApiValidation() {
     disableOpenApiValidation = true;
-    return self();
-  }
-
-  /** Replaces resources instead of merging the changes. It needs client-side apply. */
-  public T forceReplace() {
-    forceReplace = true;
     return self();
   }
 

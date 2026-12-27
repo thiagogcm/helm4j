@@ -22,7 +22,6 @@ type DeployOptions struct {
 	SkipCRDs                 bool              `json:"skipCrds"`
 	DisableHooks             bool              `json:"disableHooks"`
 	DisableOpenAPIValidation bool              `json:"disableOpenApiValidation"`
-	ForceReplace             bool              `json:"forceReplace"`
 	ApplyStrategy            ApplyStrategy     `json:"applyStrategy"`
 	SubchartNotes            bool              `json:"subchartNotes"`
 	EnableDNS                bool              `json:"enableDns"`
@@ -83,8 +82,8 @@ func install(env *helm.Env, name string, loaded chart.Charter, options InstallOp
 	client.SkipCRDs = options.SkipCRDs
 	client.DisableHooks = options.DisableHooks
 	client.DisableOpenAPIValidation = options.DisableOpenAPIValidation
-	client.ForceReplace = options.ForceReplace
-	client.ServerSideApply = options.ApplyStrategy != clientSide
+	client.ForceReplace = options.ApplyStrategy == clientSideReplace
+	client.ServerSideApply = options.ApplyStrategy.serverSideApply() != "false"
 	client.ForceConflicts = options.ApplyStrategy == serverSideForceConflicts
 	client.SubNotes = options.SubchartNotes
 	client.EnableDNS = options.EnableDNS

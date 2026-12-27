@@ -39,6 +39,7 @@ const (
 	serverSide               ApplyStrategy = "SERVER_SIDE"
 	serverSideForceConflicts ApplyStrategy = "SERVER_SIDE_FORCE_CONFLICTS"
 	clientSide               ApplyStrategy = "CLIENT_SIDE"
+	clientSideReplace        ApplyStrategy = "CLIENT_SIDE_REPLACE"
 )
 
 // serverSideApply returns the setting for a release that exists. Without a
@@ -47,7 +48,7 @@ func (s ApplyStrategy) serverSideApply() string {
 	switch s {
 	case serverSide, serverSideForceConflicts:
 		return "true"
-	case clientSide:
+	case clientSide, clientSideReplace:
 		return "false"
 	default:
 		return "auto"

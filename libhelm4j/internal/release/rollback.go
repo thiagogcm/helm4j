@@ -18,7 +18,6 @@ type RollbackOptions struct {
 	Timeout          helm.Timeout  `json:"timeout"`
 	Description      string        `json:"description"`
 	DisableHooks     bool          `json:"disableHooks"`
-	ForceReplace     bool          `json:"forceReplace"`
 	ApplyStrategy    ApplyStrategy `json:"applyStrategy"`
 	CleanupOnFailure bool          `json:"cleanupOnFailure"`
 	MaxHistory       int           `json:"maxHistory"`
@@ -45,7 +44,7 @@ func Rollback(ctx context.Context, env *helm.Env, request RollbackRequest) (*Rel
 	client.Timeout = options.Timeout.OrDefault()
 	client.Description = options.Description
 	client.DisableHooks = options.DisableHooks
-	client.ForceReplace = options.ForceReplace
+	client.ForceReplace = options.ApplyStrategy == clientSideReplace
 	client.ServerSideApply = options.ApplyStrategy.serverSideApply()
 	client.ForceConflicts = options.ApplyStrategy == serverSideForceConflicts
 	client.CleanupOnFail = options.CleanupOnFailure
