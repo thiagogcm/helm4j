@@ -10,6 +10,13 @@ import (
 
 const defaultTimeout = 5 * time.Minute
 
+// WaitOptions returns what the Helm CLI sets for each action with a wait. Helm's
+// actions check the state of one resource at a time without it, which delays the
+// end of a wait for many resources.
+func WaitOptions() []kube.WaitOption {
+	return []kube.WaitOption{kube.WithStatusComputeWorkers(8)}
+}
+
 // Timeout limits each wait of an operation. Its text form is like "30s".
 type Timeout time.Duration
 

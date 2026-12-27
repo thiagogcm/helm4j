@@ -79,6 +79,7 @@ func upgrade(env *helm.Env, name string, loaded chart.Charter, options UpgradeOp
 	client.Namespace = env.Namespace
 	client.DryRunStrategy = options.DryRun.strategy()
 	client.WaitStrategy = options.WaitMode.strategy()
+	client.WaitOptions = helm.WaitOptions()
 	client.WaitForJobs = options.WaitForJobs
 	client.Timeout = options.Timeout.OrDefault()
 	client.Description = options.Description

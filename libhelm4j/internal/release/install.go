@@ -75,6 +75,7 @@ func install(env *helm.Env, name string, loaded chart.Charter, options InstallOp
 	client.CreateNamespace = options.CreateNamespace
 	client.DryRunStrategy = options.DryRun.strategy()
 	client.WaitStrategy = options.WaitMode.strategy()
+	client.WaitOptions = helm.WaitOptions()
 	client.WaitForJobs = options.WaitForJobs
 	client.Timeout = options.Timeout.OrDefault()
 	client.Description = options.Description
