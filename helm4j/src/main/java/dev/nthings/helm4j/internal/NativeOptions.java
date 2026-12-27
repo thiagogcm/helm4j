@@ -4,20 +4,16 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Objects;
 
 import dev.nthings.helm4j.ApiServer;
 import dev.nthings.helm4j.ClusterConnection;
-import dev.nthings.helm4j.Credentials;
 import dev.nthings.helm4j.HelmFiles;
 import dev.nthings.helm4j.KubeconfigContent;
 import dev.nthings.helm4j.KubeconfigFile;
 import dev.nthings.helm4j.KubernetesStorage;
 import dev.nthings.helm4j.ReleaseStorage;
 import dev.nthings.helm4j.SqlStorage;
-import dev.nthings.helm4j.TlsOptions;
-import dev.nthings.helm4j.chart.ChartRef;
-import dev.nthings.helm4j.chart.ChartSource;
+import dev.nthings.helm4j.chart.Chart;
 import dev.nthings.helm4j.chart.DependencyRequest;
 import dev.nthings.helm4j.chart.LintRequest;
 import dev.nthings.helm4j.chart.PackageChartRequest;
@@ -28,19 +24,6 @@ import dev.nthings.helm4j.chart.SearchHub;
 import dev.nthings.helm4j.chart.ShowMode;
 import dev.nthings.helm4j.chart.ShowRequest;
 import dev.nthings.helm4j.chart.TemplateRequest;
-import dev.nthings.helm4j.release.ApplyStrategy;
-import dev.nthings.helm4j.release.DryRunMode;
-import dev.nthings.helm4j.release.GetMode;
-import dev.nthings.helm4j.release.GetRelease;
-import dev.nthings.helm4j.release.InstallRelease;
-import dev.nthings.helm4j.release.ListReleases;
-import dev.nthings.helm4j.release.ReleaseHistory;
-import dev.nthings.helm4j.release.RollbackRelease;
-import dev.nthings.helm4j.release.StatusRelease;
-import dev.nthings.helm4j.release.TestRelease;
-import dev.nthings.helm4j.release.UninstallRelease;
-import dev.nthings.helm4j.release.UpgradeRelease;
-import dev.nthings.helm4j.release.WaitMode;
 import dev.nthings.helm4j.repository.AddRepository;
 import dev.nthings.helm4j.repository.RegistryLogin;
 import dev.nthings.helm4j.repository.RegistryLogout;
@@ -110,10 +93,9 @@ final class NativeOptions {
     var options = options();
     putIfNonNull(options, "name", request.name());
     putIfNonNull(options, "url", request.url());
-    putCredentials(options, request.credentials());
-    putCertFiles(options, request.tls());
-    options.put("insecureSkipTlsVerify", request.tls().insecureSkipTlsVerification());
-    options.put("passCredentialsAll", request.passCredentialsToAllHosts());
+    putIfNonNull(options, "credentials", request.credentials());
+    options.put("tls", request.tls());
+    options.put("passCredentialsToAllHosts", request.passCredentialsToAllHosts());
     options.put("forceUpdate", request.forceUpdate());
     options.put("allowDeprecatedRepos", request.allowDeprecatedRepositories());
     putIfNonNull(options, "timeout", durationString(request.timeout()));
@@ -155,150 +137,18 @@ final class NativeOptions {
     return options;
   }
 
-  static Map<String, Object> show(ShowMode mode, ChartRef chart, ShowRequest request) {
+  static Map<String, Object> show(ShowMode mode, Chart chart, ShowRequest request) {
     var options = options();
     options.put("mode", mode.wireValue());
-    putChartRef(options, chart);
-    putChartSource(options, request.source());
+    options.put("chart", chart);
     putIfNonNull(options, "jsonpath", request.valuesJsonPath());
-    return options;
-  }
-
-  static Map<String, Object> install(InstallRelease request) {
-    var options = options();
-    putIfNonNull(options, "name", request.releaseName());
-    putChartRef(options, request.chart());
-    putChartSource(options, request.source());
-
-    putIfNonNull(options, "namespace", request.namespace());
-    options.put("createNamespace", request.createNamespace());
-    putIfNonNull(options, "dryRun", dryRunModeValue(request.dryRun()));
-    options.put("wait", waitModeWireValue(request.waitMode()));
-    options.put("waitForJobs", request.waitForJobs());
-    putIfNonNull(options, "timeout", durationString(request.timeout()));
-    putIfNonNull(options, "description", request.description());
-    options.put("rollbackOnFailure", request.rollbackOnFailure());
-    options.put("skipCrds", request.skipCrds());
-    options.put("disableHooks", request.disableHooks());
-    options.put("disableOpenApiValidation", request.disableOpenApiValidation());
-    options.put("forceReplace", request.forceReplace());
-    putApplyStrategy(options, request.applyStrategy());
-    options.put("replace", request.replace());
-    options.put("generateName", request.generateName());
-    putIfNonNull(options, "nameTemplate", request.nameTemplate());
-    options.put("subNotes", request.subNotes());
-    options.put("enableDns", request.enableDns());
-    options.put("takeOwnership", request.takeOwnership());
-    options.put("dependencyUpdate", request.dependencyUpdate());
-
-    if (!request.values().isEmpty()) {
-      options.put("values", request.values());
-    }
-    if (!request.labels().isEmpty()) {
-      options.put("labels", request.labels());
-    }
-
-    return options;
-  }
-
-  static Map<String, Object> upgrade(UpgradeRelease request) {
-    var options = forRelease(request.releaseName());
-    putChartRef(options, request.chart());
-    putChartSource(options, request.source());
-
-    putIfNonNull(options, "namespace", request.namespace());
-    options.put("install", request.install());
-    options.put("createNamespace", request.createNamespace());
-    putIfNonNull(options, "dryRun", dryRunModeValue(request.dryRun()));
-    options.put("wait", waitModeWireValue(request.waitMode()));
-    options.put("waitForJobs", request.waitForJobs());
-    putIfNonNull(options, "timeout", durationString(request.timeout()));
-    putIfNonNull(options, "description", request.description());
-    options.put("rollbackOnFailure", request.rollbackOnFailure());
-    options.put("skipCrds", request.skipCrds());
-    options.put("disableHooks", request.disableHooks());
-    options.put("disableOpenApiValidation", request.disableOpenApiValidation());
-    options.put("forceReplace", request.forceReplace());
-    putApplyStrategy(options, request.applyStrategy());
-    options.put("subNotes", request.subNotes());
-    options.put("enableDns", request.enableDns());
-    options.put("takeOwnership", request.takeOwnership());
-    options.put("dependencyUpdate", request.dependencyUpdate());
-    options.put("cleanupOnFail", request.cleanupOnFail());
-    options.put("maxHistory", request.maxHistory());
-    options.put("reuseValues", request.reuseValues());
-    options.put("resetValues", request.resetValues());
-    options.put("resetThenReuseValues", request.resetThenReuseValues());
-
-    if (!request.values().isEmpty()) {
-      options.put("values", request.values());
-    }
-    if (!request.labels().isEmpty()) {
-      options.put("labels", request.labels());
-    }
-
-    return options;
-  }
-
-  static Map<String, Object> uninstall(UninstallRelease request) {
-    var options = forRelease(request.releaseName());
-    putIfNonNull(options, "namespace", request.namespace());
-    options.put("dryRun", request.dryRun());
-    options.put("disableHooks", request.disableHooks());
-    options.put("keepHistory", request.keepHistory());
-    options.put("ignoreNotFound", request.ignoreNotFound());
-    putIfNonNull(options, "timeout", durationString(request.timeout()));
-    putIfNonNull(options, "description", request.description());
-    options.put("wait", waitModeWireValue(request.waitMode()));
-    putIfNonNull(options, "deletionPropagation", request.deletionPropagation());
-    return options;
-  }
-
-  static Map<String, Object> status(StatusRelease request) {
-    var options = forRelease(request.releaseName());
-    putIfNonNull(options, "namespace", request.namespace());
-    options.put("revision", request.revision());
-    return options;
-  }
-
-  static Map<String, Object> rollback(RollbackRelease request) {
-    var options = forRelease(request.releaseName());
-    putIfNonNull(options, "namespace", request.namespace());
-    options.put("revision", request.revision());
-    putIfNonNull(options, "description", request.description());
-    putIfNonNull(options, "dryRun", dryRunModeValue(request.dryRun()));
-    options.put("disableHooks", request.disableHooks());
-    options.put("forceReplace", request.forceReplace());
-    putIfNonNull(options, "timeout", durationString(request.timeout()));
-    options.put("wait", waitModeWireValue(request.waitMode()));
-    options.put("waitForJobs", request.waitForJobs());
-    options.put("cleanupOnFail", request.cleanupOnFail());
-    options.put("maxHistory", request.maxHistory());
-    putApplyStrategy(options, request.applyStrategy());
-    return options;
-  }
-
-  static Map<String, Object> history(ReleaseHistory request) {
-    var options = forRelease(request.releaseName());
-    putIfNonNull(options, "namespace", request.namespace());
-    options.put("max", request.max());
-    return options;
-  }
-
-  static Map<String, Object> get(GetMode mode, GetRelease request) {
-    var options = forRelease(request.releaseName());
-    options.put("mode", mode.wireValue());
-    putIfNonNull(options, "namespace", request.namespace());
-    options.put("revision", request.revision());
-    options.put("allValues", request.allValues());
     return options;
   }
 
   static Map<String, Object> template(TemplateRequest request) {
     var options = options();
     putIfNonNull(options, "name", request.releaseName());
-    putChartRef(options, request.chart());
-    putChartSource(options, request.source());
+    options.put("chart", request.chart());
 
     putIfNonNull(options, "namespace", request.namespace());
     putIfNonNull(options, "description", request.description());
@@ -315,9 +165,7 @@ final class NativeOptions {
     if (!request.apiVersions().isEmpty()) {
       options.put("apiVersions", request.apiVersions());
     }
-    if (!request.values().isEmpty()) {
-      options.put("values", request.values());
-    }
+    putIfNonNull(options, "values", request.values());
     if (!request.labels().isEmpty()) {
       options.put("labels", request.labels());
     }
@@ -339,8 +187,7 @@ final class NativeOptions {
 
   static Map<String, Object> pull(PullRequest request) {
     var options = options();
-    putChartRef(options, request.chart());
-    putChartSource(options, request.source());
+    options.put("chart", request.chart());
 
     options.put("untar", request.untar());
     putPath(options, "untarDir", request.untarDirectory());
@@ -353,10 +200,7 @@ final class NativeOptions {
     var options = options();
     putIfNonNull(options, "chart", request.chartReference());
     putIfNonNull(options, "remote", request.remote());
-    var tls = request.tls();
-    options.put("plainHttp", tls.plainHttp());
-    options.put("insecureSkipTlsVerify", tls.insecureSkipTlsVerification());
-    putCertFiles(options, tls);
+    options.put("tls", request.tls());
     return options;
   }
 
@@ -371,60 +215,25 @@ final class NativeOptions {
     putIfNonNull(options, "key", request.key());
     putIfNonNull(options, "keyring", request.keyring());
     putIfNonNull(options, "passphraseFile", request.passphraseFile());
-    var tls = request.tls();
-    options.put("plainHttp", tls.plainHttp());
-    options.put("insecureSkipTlsVerify", tls.insecureSkipTlsVerification());
-    putCertFiles(options, tls);
+    options.put("tls", request.tls());
     return options;
   }
 
   static Map<String, Object> dependency(DependencyRequest request) {
     var options = options();
     putPath(options, "path", request.chartPath());
-    var tls = request.tls();
     options.put("skipRefresh", request.skipRefresh());
     options.put("verify", request.verify());
     putIfNonNull(options, "keyring", request.keyring());
-    options.put("plainHttp", tls.plainHttp());
-    options.put("insecureSkipTlsVerify", tls.insecureSkipTlsVerification());
-    putCertFiles(options, tls);
-    return options;
-  }
-
-  static Map<String, Object> list(ListReleases request) {
-    var options = options();
-    putIfNonNull(options, "namespace", request.namespace());
-    options.put("allNamespaces", request.allNamespaces());
-    putIfNonNull(options, "filter", request.filter());
-    if (!request.states().isEmpty()) {
-      options.put("states", request.states());
-    }
-    options.put("limit", request.limit());
-    options.put("offset", request.offset());
-    options.put("sortByDate", request.sortByDate());
-    options.put("sortReverse", request.sortReverse());
-    putIfNonNull(options, "selector", request.selector());
-    return options;
-  }
-
-  static Map<String, Object> test(TestRelease request) {
-    var options = forRelease(request.releaseName());
-    putIfNonNull(options, "namespace", request.namespace());
-    putIfNonNull(options, "timeout", durationString(request.timeout()));
-    if (!request.filter().isEmpty()) {
-      options.put("filter", request.filter());
-    }
+    options.put("tls", request.tls());
     return options;
   }
 
   static Map<String, Object> registryLogin(RegistryLogin request) {
     var options = options();
     putIfNonNull(options, "hostname", request.hostname());
-    var tls = request.tls();
-    putCredentials(options, request.credentials());
-    putCertFiles(options, tls);
-    options.put("insecure", tls.insecureSkipTlsVerification());
-    options.put("plainHttp", tls.plainHttp());
+    putIfNonNull(options, "credentials", request.credentials());
+    options.put("tls", request.tls());
     return options;
   }
 
@@ -432,59 +241,6 @@ final class NativeOptions {
     var options = options();
     putIfNonNull(options, "hostname", request.hostname());
     return options;
-  }
-
-  private static Map<String, Object> forRelease(@Nullable String name) {
-    var options = options();
-    options.put("name", Objects.requireNonNull(name, "releaseName"));
-    return options;
-  }
-
-  private static void putChartRef(Map<String, Object> options, ChartRef chart) {
-    options.put("chart", chart.asReference());
-    putIfNonNull(options, "version", chart.version());
-  }
-
-  private static void putChartSource(Map<String, Object> options, ChartSource source) {
-    var tls = source.tls();
-    putIfNonNull(options, "repo", source.repositoryUrl());
-    putCredentials(options, source.credentials());
-    options.put("plainHttp", tls.plainHttp());
-    options.put("insecureSkipTlsVerify", tls.insecureSkipTlsVerification());
-    putIfNonNull(options, "keyring", source.keyringPath());
-    putCertFiles(options, tls);
-    options.put("passCredentialsAll", source.passCredentialsToAllHosts());
-    options.put("verify", source.verifySignatures());
-    options.put("devel", source.includePreReleaseVersions());
-  }
-
-  private static void putCredentials(Map<String, Object> options, Credentials credentials) {
-    putIfNonNull(options, "username", credentials.username());
-    putIfNonNull(options, "password", credentials.password());
-  }
-
-  private static void putCertFiles(Map<String, Object> options, TlsOptions tls) {
-    putIfNonNull(options, "certFile", tls.certificateFile());
-    putIfNonNull(options, "keyFile", tls.keyFile());
-    putIfNonNull(options, "caFile", tls.certificateAuthorityFile());
-  }
-
-  private static void putApplyStrategy(
-      Map<String, Object> options, @Nullable ApplyStrategy applyStrategy) {
-    if (applyStrategy == null) {
-      return;
-    }
-    options.put("forceConflicts", applyStrategy.forceConflicts());
-    options.put("serverSideApply", applyStrategy.serverSideApply());
-  }
-
-  private static @Nullable String dryRunModeValue(@Nullable DryRunMode dryRunMode) {
-    return dryRunMode == null ? null : dryRunMode.wireValue();
-  }
-
-  // Helm v4 errors when "wait" is omitted.
-  private static String waitModeWireValue(@Nullable WaitMode waitMode) {
-    return (waitMode == null ? WaitMode.WATCHER : waitMode).wireValue();
   }
 
   private static LinkedHashMap<String, Object> options() {

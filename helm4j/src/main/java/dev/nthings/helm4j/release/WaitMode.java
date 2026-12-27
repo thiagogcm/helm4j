@@ -1,31 +1,11 @@
 package dev.nthings.helm4j.release;
 
-/**
- * Wait strategy supported by Helm v4 install/upgrade/rollback/uninstall actions.
- *
- * <p>Maps directly to {@code helm.sh/helm/v4/pkg/kube.WaitStrategy} on the native side. An
- * unspecified strategy means {@link #WATCHER}.
- */
+/** What an operation waits for before it returns. */
 public enum WaitMode {
-  /** Event-driven kstatus polling. */
-  WATCHER("watcher"),
-
-  /**
-   * Helm-3-compatible polling loop. Use when targeting clusters where the kstatus watcher
-   * misbehaves.
-   */
-  LEGACY("legacy"),
-
-  /** Wait only on hook Pods/Jobs; do not block on other workload readiness. */
-  HOOK_ONLY("hookOnly");
-
-  private final String wireValue;
-
-  WaitMode(String wireValue) {
-    this.wireValue = wireValue;
-  }
-
-  public String wireValue() {
-    return wireValue;
-  }
+  /** Watches the resources until they are ready. */
+  WATCHER,
+  /** Asks for the state of the resources in intervals, like Helm 3. It needs fewer permissions. */
+  LEGACY,
+  /** Waits only for hooks. */
+  HOOK_ONLY
 }

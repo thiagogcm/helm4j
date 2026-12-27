@@ -1,6 +1,61 @@
 {
   "reflection": [
     {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.Credentials",
+      "allDeclaredFields": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.TlsOptions",
+      "allDeclaredFields": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.VersionInfo",
+      "allDeclaredConstructors": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.chart.Chart",
+      "allDeclaredFields": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.chart.ChartOptions",
+      "allDeclaredFields": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.chart.LocalChartOptions",
+      "allDeclaredFields": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.chart.OciChartOptions",
+      "allDeclaredFields": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.chart.RemoteChartOptions",
+      "allDeclaredFields": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.chart.RepositoryChartOptions",
+      "allDeclaredFields": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.chart.Values",
+      "allDeclaredFields": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.chart.Values$Source",
+      "allDeclaredFields": true
+    },
+    {
       "condition": { "typeReached": "dev.nthings.helm4j.internal.NativeCharts" },
       "type": "dev.nthings.helm4j.internal.NativeCharts$LintMessagePayload",
       "allDeclaredConstructors": true
@@ -46,66 +101,6 @@
       "allDeclaredConstructors": true
     },
     {
-      "condition": { "typeReached": "dev.nthings.helm4j.internal.NativeReleases" },
-      "type": "dev.nthings.helm4j.internal.NativeReleases$GetAllPayload",
-      "allDeclaredConstructors": true
-    },
-    {
-      "condition": { "typeReached": "dev.nthings.helm4j.internal.NativeReleases" },
-      "type": "dev.nthings.helm4j.internal.NativeReleases$GetHooksPayload",
-      "allDeclaredConstructors": true
-    },
-    {
-      "condition": { "typeReached": "dev.nthings.helm4j.internal.NativeReleases" },
-      "type": "dev.nthings.helm4j.internal.NativeReleases$GetManifestPayload",
-      "allDeclaredConstructors": true
-    },
-    {
-      "condition": { "typeReached": "dev.nthings.helm4j.internal.NativeReleases" },
-      "type": "dev.nthings.helm4j.internal.NativeReleases$GetMetadataPayload",
-      "allDeclaredConstructors": true
-    },
-    {
-      "condition": { "typeReached": "dev.nthings.helm4j.internal.NativeReleases" },
-      "type": "dev.nthings.helm4j.internal.NativeReleases$GetNotesPayload",
-      "allDeclaredConstructors": true
-    },
-    {
-      "condition": { "typeReached": "dev.nthings.helm4j.internal.NativeReleases" },
-      "type": "dev.nthings.helm4j.internal.NativeReleases$GetValuesPayload",
-      "allDeclaredConstructors": true
-    },
-    {
-      "condition": { "typeReached": "dev.nthings.helm4j.internal.NativeReleases" },
-      "type": "dev.nthings.helm4j.internal.NativeReleases$HistoryEntryPayload",
-      "allDeclaredConstructors": true
-    },
-    {
-      "condition": { "typeReached": "dev.nthings.helm4j.internal.NativeReleases" },
-      "type": "dev.nthings.helm4j.internal.NativeReleases$HistoryPayload",
-      "allDeclaredConstructors": true
-    },
-    {
-      "condition": { "typeReached": "dev.nthings.helm4j.internal.NativeReleases" },
-      "type": "dev.nthings.helm4j.internal.NativeReleases$ListPayload",
-      "allDeclaredConstructors": true
-    },
-    {
-      "condition": { "typeReached": "dev.nthings.helm4j.internal.NativeReleases" },
-      "type": "dev.nthings.helm4j.internal.NativeReleases$TestHookPayload",
-      "allDeclaredConstructors": true
-    },
-    {
-      "condition": { "typeReached": "dev.nthings.helm4j.internal.NativeReleases" },
-      "type": "dev.nthings.helm4j.internal.NativeReleases$TestPayload",
-      "allDeclaredConstructors": true
-    },
-    {
-      "condition": { "typeReached": "dev.nthings.helm4j.internal.NativeReleases" },
-      "type": "dev.nthings.helm4j.internal.NativeReleases$UninstallPayload",
-      "allDeclaredConstructors": true
-    },
-    {
       "condition": { "typeReached": "dev.nthings.helm4j.internal.NativeRepositories" },
       "type": "dev.nthings.helm4j.internal.NativeRepositories$ListPayload",
       "allDeclaredConstructors": true
@@ -131,19 +126,69 @@
       "allDeclaredConstructors": true
     },
     {
-      "condition": { "typeReached": "dev.nthings.helm4j.internal.NativeHelmClient" },
-      "type": "dev.nthings.helm4j.internal.NativeHelmClient$VersionPayload",
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.release.DeployOptions",
+      "allDeclaredFields": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.release.GetOptions",
+      "allDeclaredFields": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.release.HistoryOptions",
+      "allDeclaredFields": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.release.Hook",
       "allDeclaredConstructors": true
     },
     {
       "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
-      "type": "dev.nthings.helm4j.internal.HookPayload",
+      "type": "dev.nthings.helm4j.release.InstallOptions",
+      "allDeclaredFields": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.release.ListOptions",
+      "allDeclaredFields": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.release.Release",
       "allDeclaredConstructors": true
     },
     {
       "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
-      "type": "dev.nthings.helm4j.internal.NativeReleasePayload",
+      "type": "dev.nthings.helm4j.release.ReleaseSummary",
       "allDeclaredConstructors": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.release.RollbackOptions",
+      "allDeclaredFields": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.release.TestOptions",
+      "allDeclaredFields": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.release.TestRun",
+      "allDeclaredConstructors": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.release.UninstallOptions",
+      "allDeclaredFields": true
+    },
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.HelmCalls" },
+      "type": "dev.nthings.helm4j.release.UpgradeOptions",
+      "allDeclaredFields": true
     }
   ],
   "foreign": {

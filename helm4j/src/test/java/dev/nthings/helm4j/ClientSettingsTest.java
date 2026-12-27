@@ -9,7 +9,7 @@ import java.util.List;
 
 import com.sun.net.httpserver.HttpServer;
 
-import dev.nthings.helm4j.chart.ChartRef;
+import dev.nthings.helm4j.chart.Chart;
 import dev.nthings.helm4j.release.DryRunMode;
 import dev.nthings.helm4j.repository.RepositorySummary;
 
@@ -61,9 +61,7 @@ class ClientSettingsTest {
 
     var helm = HelmClient.create(b -> b.cluster(ClusterConnection.context("team-a")));
     var release =
-        helm.releases()
-            .install(b ->
-                b.releaseName("demo").chart(ChartRef.local(directory)).dryRun(DryRunMode.CLIENT));
+        helm.releases().install("demo", Chart.local(directory), o -> o.dryRun(DryRunMode.CLIENT));
 
     assertEquals("team-a", release.namespace());
   }
@@ -98,8 +96,8 @@ class ClientSettingsTest {
     helm.registries()
         .login(b ->
             b.hostname(host())
-                .credentials(Credentials.basic("robot", "s3cret"))
-                .tls(TlsOptions.builder().plainHttp(true).build()));
+                .credentials(new Credentials("robot", "s3cret"))
+                .tls(TlsOptions::plainHttp));
 
     var logins = Files.readString(directory.resolve("first/registry/config.json"));
     assertTrue(logins.contains(host()), logins);

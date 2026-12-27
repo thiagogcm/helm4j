@@ -20,32 +20,42 @@ architecture-beta
 
 ## Structure
 
-| Project          | Responsibility                                                             |
-| ---------------- | -------------------------------------------------------------------------- |
+| Project          | Responsibility                                                               |
+| ---------------- | ---------------------------------------------------------------------------- |
 | `helm4j`         | The module `dev.nthings.helm4j`: the public API and the calls to the library |
-| `libhelm4j`      | The native library: three C functions and the operations on top of Helm v4 |
-| `helm4j-samples` | Runnable offline, network, and cluster examples                            |
+| `libhelm4j`      | The native library: three C functions and the operations on top of Helm v4   |
+| `helm4j-samples` | Runnable offline, network, and cluster examples                              |
 
 The Java module exports four packages:
 
-| Package                         | Content                                              |
-| ------------------------------- | ---------------------------------------------------- |
-| `dev.nthings.helm4j`            | `HelmClient`, its settings, and `HelmException`      |
-| `dev.nthings.helm4j.release`    | Operations on releases                               |
-| `dev.nthings.helm4j.chart`      | Operations on charts                                 |
-| `dev.nthings.helm4j.repository` | Chart repositories and logins to OCI registries      |
+| Package                         | Content                                         |
+| ------------------------------- | ----------------------------------------------- |
+| `dev.nthings.helm4j`            | `HelmClient`, its settings, and `HelmException` |
+| `dev.nthings.helm4j.release`    | Operations on releases                          |
+| `dev.nthings.helm4j.chart`      | Operations on charts                            |
+| `dev.nthings.helm4j.repository` | Chart repositories and logins to OCI registries |
 
 `HelmClient` and the types that it returns, such as `Releases`, are interfaces, so an application can replace them in its own tests. Their only implementation is in the package `dev.nthings.helm4j.internal`, which the module does not export.
+
+The operations of `libhelm4j` are in Go packages below `internal`:
+
+| Package                              | Responsibility                                                                    |
+| ------------------------------------ | --------------------------------------------------------------------------------- |
+| `rpc`                                | The [call](#native-call-path): JSON, log lines, cancellation, and failure reasons |
+| `helm`                               | The connection to the cluster, registries, and files, and how to fetch a chart    |
+| `release`                            | Operations on releases                                                            |
+| One package for each other operation | Operations on charts, repositories, and registries                                |
+| `helmtest`                           | An API server and charts for tests                                                |
 
 ## Native call path
 
 `libhelm4j` exports three C functions. An operation is a name and a JSON document, so a new operation or option does not change the C interface.
 
-| Function                                | Purpose                                                               |
-| --------------------------------------- | --------------------------------------------------------------------- |
+| Function                                  | Purpose                                                                |
+| ----------------------------------------- | ---------------------------------------------------------------------- |
 | `helm4j_call(number, operation, request)` | Runs an operation, such as `release.install`, and returns its response |
-| `helm4j_cancel(number)`                 | Ends the waits of the running call with this number                   |
-| `helm4j_free(response)`                 | Releases a response                                                   |
+| `helm4j_cancel(number)`                   | Ends the waits of the running call with this number                    |
+| `helm4j_free(response)`                   | Releases a response                                                    |
 
 ```mermaid
 sequenceDiagram
@@ -64,18 +74,23 @@ sequenceDiagram
 
 The two documents have these members:
 
-| Document | Member    | Content                                                                                     |
-| -------- | --------- | ------------------------------------------------------------------------------------------- |
-| Request  | `client`  | The [settings of the client](#client-settings)                                              |
-| Request  | `debug`   | Whether Java wants log lines below a warning                                                |
-| Request  | `options` | The options of the operation. Go rejects a member that it does not know                     |
-| Response | `result`  | The result of the operation                                                                 |
-| Response | `failure` | The reason, the message, and the release that the failure left behind, instead of a result  |
-| Response | `log`     | The log lines of Helm for this call, which Java passes to its logger                        |
+| Document | Member    | Content                                                                                    |
+| -------- | --------- | ------------------------------------------------------------------------------------------ |
+| Request  | `client`  | The [settings of the client](#client-settings)                                             |
+| Request  | `debug`   | Whether Java wants log lines below a warning                                               |
+| Request  | `request` | The request of the operation, such as the name of a release, a chart, and the options      |
+| Response | `result`  | The result of the operation                                                                |
+| Response | `failure` | The reason, the message, and the release that the failure left behind, instead of a result |
+| Response | `log`     | The log lines of Helm for this call, which Java passes to its logger                       |
 
 The table of operations is in `libhelm4j/main.go`. Package `rpc` decodes the request, runs the operation, turns a panic into a failure, and gives each error its [reason](public-api.md#failures).
 
-Jackson decodes the result into private records. Only the internal package is open to it.
+The two sides share the names of the members, so an option needs no mapping code:
+
+- Jackson writes the private fields of an options class, and Go decodes them into a struct with the same names.
+- Go encodes a result, and Jackson creates the public record with the same components.
+
+Each side rejects a member that the other one does not know, so a name that differs fails at the first use.
 
 ## Logging
 
@@ -96,10 +111,10 @@ The library stays loaded until the process ends, because the Go runtime inside i
 
 The `helm4j` JAR carries its own [reachability metadata](https://www.graalvm.org/latest/reference-manual/native-image/metadata/), so applications do not need to supply any for Helm4j. The file is in `META-INF/native-image/dev.nthings.helm4j/helm4j/` and registers:
 
-| Section      | Content                                                 | Changes when                                   |
-| ------------ | ------------------------------------------------------- | ---------------------------------------------- |
-| `foreign`    | The signatures of the three C functions                 | The C interface changes                        |
-| `reflection` | The constructors of the private JSON payload records    | A payload record is added, renamed, or removed |
+| Section      | Content                                                              | Changes when                                     |
+| ------------ | -------------------------------------------------------------------- | ------------------------------------------------ |
+| `foreign`    | The signatures of the three C functions                              | The C interface changes                          |
+| `reflection` | The fields of options classes and the constructors of result records | One of these types is added, renamed, or removed |
 
 Update the file in the same change. A missing entry works on the JVM and fails only inside a native image.
 

@@ -11,8 +11,7 @@ import org.jspecify.annotations.Nullable;
 /** Request parameters for rendering chart templates. */
 public record TemplateRequest(
     @Nullable String releaseName,
-    ChartRef chart,
-    ChartSource source,
+    Chart chart,
     @Nullable String namespace,
     @Nullable String description,
     boolean skipCrds,
@@ -25,18 +24,16 @@ public record TemplateRequest(
     boolean includeCrds,
     boolean dependencyUpdate,
     List<String> apiVersions,
-    Map<String, @Nullable Object> values,
+    @Nullable Values values,
     Map<String, String> labels) {
 
   public TemplateRequest {
     releaseName = ModelSupport.normalizeBlankToNull(releaseName);
     chart = Objects.requireNonNull(chart, "chart");
-    source = Objects.requireNonNullElseGet(source, ChartSource::defaults);
     namespace = ModelSupport.normalizeBlankToNull(namespace);
     description = ModelSupport.normalizeBlankToNull(description);
     nameTemplate = ModelSupport.normalizeBlankToNull(nameTemplate);
     apiVersions = ModelSupport.immutableListOrEmpty(apiVersions);
-    values = ModelSupport.immutableValuesOrEmpty(values);
     labels = ModelSupport.immutableMapOrEmpty(labels);
   }
 
@@ -46,8 +43,7 @@ public record TemplateRequest(
 
   public static final class Builder {
     private @Nullable String releaseName;
-    private @Nullable ChartRef chart;
-    private @Nullable ChartSource source;
+    private @Nullable Chart chart;
     private @Nullable String namespace;
     private @Nullable String description;
     private boolean skipCrds;
@@ -60,7 +56,7 @@ public record TemplateRequest(
     private boolean includeCrds;
     private boolean dependencyUpdate;
     private @Nullable List<String> apiVersions;
-    private @Nullable Map<String, @Nullable Object> values;
+    private @Nullable Values values;
     private @Nullable Map<String, String> labels;
 
     private Builder() {}
@@ -70,13 +66,8 @@ public record TemplateRequest(
       return this;
     }
 
-    public Builder chart(ChartRef value) {
+    public Builder chart(Chart value) {
       this.chart = value;
-      return this;
-    }
-
-    public Builder source(ChartSource value) {
-      this.source = value;
       return this;
     }
 
@@ -141,7 +132,7 @@ public record TemplateRequest(
       return this;
     }
 
-    public Builder values(Map<String, @Nullable Object> value) {
+    public Builder values(Values value) {
       this.values = value;
       return this;
     }
@@ -155,7 +146,6 @@ public record TemplateRequest(
       return new TemplateRequest(
           releaseName,
           Objects.requireNonNull(chart, "chart"),
-          source,
           namespace,
           description,
           skipCrds,

@@ -5,7 +5,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import dev.nthings.helm4j.chart.ChartRef;
+import dev.nthings.helm4j.chart.Chart;
 
 /**
  * A chart named "demo" with one ConfigMap, whose {@code message} comes from the value of the same
@@ -46,7 +46,7 @@ record TestChart(Path directory) {
     }
   }
 
-  ChartRef reference() {
-    return ChartRef.local(directory);
+  Chart reference() {
+    return Chart.local(directory);
   }
 }

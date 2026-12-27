@@ -9,6 +9,7 @@ import org.jspecify.annotations.NullMarked;
 @NullMarked
 module dev.nthings.helm4j {
   requires transitive org.jspecify;
+  requires com.fasterxml.jackson.annotation;
   requires tools.jackson.core;
   requires tools.jackson.databind;
 
@@ -17,7 +18,13 @@ module dev.nthings.helm4j {
   exports dev.nthings.helm4j.release;
   exports dev.nthings.helm4j.repository;
 
-  // Jackson creates the records with the JSON results through reflection.
+  // Jackson reads the fields of the options and creates the results through reflection.
+  opens dev.nthings.helm4j to
+      tools.jackson.databind;
+  opens dev.nthings.helm4j.chart to
+      tools.jackson.databind;
   opens dev.nthings.helm4j.internal to
+      tools.jackson.databind;
+  opens dev.nthings.helm4j.release to
       tools.jackson.databind;
 }

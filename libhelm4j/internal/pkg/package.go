@@ -8,26 +8,22 @@ import (
 
 	"helm.sh/helm/v4/pkg/action"
 
-	"github.com/thiagogcm/libhelm4j/internal/helmenv"
+	"github.com/thiagogcm/libhelm4j/internal/helm"
 )
 
 // Options captures the Helm flags relevant to `helm package`.
 type Options struct {
 	Path string `json:"path"`
 
-	Version               string `json:"version,omitempty"`
-	AppVersion            string `json:"appVersion,omitempty"`
-	Destination           string `json:"destination,omitempty"`
-	DependencyUpdate      bool   `json:"dependencyUpdate,omitempty"`
-	Sign                  bool   `json:"sign,omitempty"`
-	Key                   string `json:"key,omitempty"`
-	Keyring               string `json:"keyring,omitempty"`
-	PassphraseFile        string `json:"passphraseFile,omitempty"`
-	PlainHTTP             bool   `json:"plainHttp,omitempty"`
-	InsecureSkipTLSVerify bool   `json:"insecureSkipTlsVerify,omitempty"`
-	CertFile              string `json:"certFile,omitempty"`
-	KeyFile               string `json:"keyFile,omitempty"`
-	CaFile                string `json:"caFile,omitempty"`
+	Version          string   `json:"version,omitempty"`
+	AppVersion       string   `json:"appVersion,omitempty"`
+	Destination      string   `json:"destination,omitempty"`
+	DependencyUpdate bool     `json:"dependencyUpdate,omitempty"`
+	Sign             bool     `json:"sign,omitempty"`
+	Key              string   `json:"key,omitempty"`
+	Keyring          string   `json:"keyring,omitempty"`
+	PassphraseFile   string   `json:"passphraseFile,omitempty"`
+	TLS              helm.TLS `json:"tls,omitzero"`
 }
 
 // Response names the archive.
@@ -36,7 +32,7 @@ type Response struct {
 }
 
 // Run packages a chart directory.
-func Run(_ context.Context, env *helmenv.Env, opts Options) (Response, error) {
+func Run(_ context.Context, env *helm.Env, opts Options) (Response, error) {
 	if opts.Sign && (opts.Key == "" || opts.Keyring == "") {
 		return Response{}, errors.New("signing a chart requires a key and a keyring")
 	}
@@ -63,13 +59,9 @@ func Run(_ context.Context, env *helmenv.Env, opts Options) (Response, error) {
 	return Response{Path: path}, err
 }
 
-func updateDependencies(env *helmenv.Env, opts Options) error {
-	if err := env.ConnectRegistry(helmenv.RegistryOptions{
-		CertFile:              opts.CertFile,
-		KeyFile:               opts.KeyFile,
-		CaFile:                opts.CaFile,
-		InsecureSkipTLSVerify: opts.InsecureSkipTLSVerify,
-		PlainHTTP:             opts.PlainHTTP,
+func updateDependencies(env *helm.Env, opts Options) error {
+	if err := env.ConnectRegistry(helm.RegistryOptions{
+		TLS: opts.TLS,
 	}); err != nil {
 		return err
 	}

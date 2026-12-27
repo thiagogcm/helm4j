@@ -26,7 +26,12 @@ public final class NativeHelmClient implements HelmClient {
 
   @Override
   public Releases releases() {
-    return new NativeReleases(calls);
+    return new NativeReleases(calls, null);
+  }
+
+  @Override
+  public Releases releases(String namespace) {
+    return new NativeReleases(calls, ModelSupport.requireNonBlank(namespace, "namespace"));
   }
 
   @Override
@@ -46,9 +51,6 @@ public final class NativeHelmClient implements HelmClient {
 
   @Override
   public VersionInfo version() {
-    var response = calls.call("version", Map.of(), VersionPayload.class);
-    return new VersionInfo(response.version(), response.goVersion(), response.helmVersion());
+    return calls.call("version", Map.of(), VersionInfo.class);
   }
-
-  private record VersionPayload(String version, String goVersion, String helmVersion) {}
 }

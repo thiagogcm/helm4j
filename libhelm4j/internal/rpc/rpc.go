@@ -11,21 +11,21 @@ import (
 	"runtime/debug"
 	"sync"
 
-	"github.com/thiagogcm/libhelm4j/internal/helmenv"
-	"github.com/thiagogcm/libhelm4j/internal/releaseutil"
+	"github.com/thiagogcm/libhelm4j/internal/helm"
+	"github.com/thiagogcm/libhelm4j/internal/release"
 )
 
-// Operation runs a Helm operation with its JSON options.
-type Operation func(ctx context.Context, env *helmenv.Env, options jsontext.Value) (any, error)
+// Operation runs a Helm operation with its JSON request.
+type Operation func(ctx context.Context, env *helm.Env, request jsontext.Value) (any, error)
 
-// Bind returns the [Operation] that decodes its options for run. A run that fails
-// may return a [releaseutil.ReleaseInfo] too, which Java receives as the release
+// Bind returns the [Operation] that decodes its request for run. A run that fails
+// may return a [release.Release] too, which Java receives as the release
 // that the failure left behind.
-func Bind[Q, R any](run func(context.Context, *helmenv.Env, Q) (R, error)) Operation {
-	return func(ctx context.Context, env *helmenv.Env, options jsontext.Value) (any, error) {
+func Bind[Q, R any](run func(context.Context, *helm.Env, Q) (R, error)) Operation {
+	return func(ctx context.Context, env *helm.Env, document jsontext.Value) (any, error) {
 		var request Q
-		if err := decode(options, &request); err != nil {
-			return nil, fmt.Errorf("decode options: %w", err)
+		if err := decode(document, &request); err != nil {
+			return nil, fmt.Errorf("decode request: %w", err)
 		}
 		return run(ctx, env, request)
 	}
@@ -43,11 +43,11 @@ func NewServer(operations map[string]Operation) *Server {
 	return &Server{operations: operations}
 }
 
-type request struct {
-	Client helmenv.ClientOpts `json:"client"`
+type envelope struct {
+	Client helm.ClientOptions `json:"client"`
 	// Debug asks for every log line. Otherwise only warnings are returned.
 	Debug   bool           `json:"debug"`
-	Options jsontext.Value `json:"options"`
+	Request jsontext.Value `json:"request"`
 }
 
 type response struct {
@@ -60,7 +60,7 @@ type failure struct {
 	Reason  Reason `json:"reason"`
 	Message string `json:"message"`
 	// Release is the state that the failure left behind.
-	Release *releaseutil.ReleaseInfo `json:"release,omitzero"`
+	Release *release.Release `json:"release,omitzero"`
 }
 
 // Call runs the named operation and returns its response. [Server.Cancel] with
@@ -75,9 +75,9 @@ func (s *Server) Call(number int64, operation, document string) string {
 	result, err := s.run(ctx, log, operation, document)
 	answer := response{Result: result, Log: log.recorded()}
 	if err != nil {
-		release, _ := result.(*releaseutil.ReleaseInfo)
+		left, _ := result.(*release.Release)
 		answer.Result = nil
-		answer.Failure = &failure{Reason: reasonOf(ctx, err), Message: err.Error(), Release: release}
+		answer.Failure = &failure{Reason: reasonOf(ctx, err), Message: err.Error(), Release: left}
 	}
 	encoded, err := encode(answer)
 	if err != nil {
@@ -106,14 +106,14 @@ func (s *Server) run(ctx context.Context, log *recorder, operation, document str
 	if !ok {
 		return nil, fmt.Errorf("unknown operation %q", operation)
 	}
-	var request request
-	if err := decode([]byte(document), &request); err != nil {
-		return nil, fmt.Errorf("decode request: %w", err)
+	var envelope envelope
+	if err := decode([]byte(document), &envelope); err != nil {
+		return nil, fmt.Errorf("decode envelope: %w", err)
 	}
-	if request.Debug {
+	if envelope.Debug {
 		log.level = slog.LevelDebug
 	} else {
 		log.level = slog.LevelWarn
 	}
-	return run(ctx, helmenv.New(request.Client, log), request.Options)
+	return run(ctx, helm.New(envelope.Client, log), envelope.Request)
 }

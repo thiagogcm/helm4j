@@ -1,25 +1,20 @@
 package dev.nthings.helm4j;
 
+import java.util.Objects;
+
 import dev.nthings.helm4j.internal.ModelSupport;
 
-import org.jspecify.annotations.Nullable;
-
-/** Username/password credentials for a chart repository or OCI registry; blanks become null. */
-public record Credentials(@Nullable String username, @Nullable String password) {
-
-  private static final Credentials NONE = new Credentials(null, null);
+/** A login to a chart repository or an OCI registry. */
+public record Credentials(String username, String password) {
 
   public Credentials {
-    username = ModelSupport.normalizeBlankToNull(username);
-    password = ModelSupport.normalizeBlankToNull(password);
+    username = ModelSupport.requireNonBlank(username, "username");
+    Objects.requireNonNull(password, "password");
   }
 
-  /** Anonymous access: no username or password. */
-  public static Credentials none() {
-    return NONE;
-  }
-
-  public static Credentials basic(String username, String password) {
-    return new Credentials(username, password);
+  /** Leaves out the password. */
+  @Override
+  public String toString() {
+    return "Credentials[username=" + username + "]";
   }
 }

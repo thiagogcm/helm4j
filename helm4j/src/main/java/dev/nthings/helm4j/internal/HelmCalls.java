@@ -2,6 +2,7 @@ package dev.nthings.helm4j.internal;
 
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -18,6 +19,7 @@ import dev.nthings.helm4j.release.Release;
 import org.jspecify.annotations.Nullable;
 
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JavaType;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -35,8 +37,9 @@ final class HelmCalls {
 
   private static final long CANCEL_INTERVAL_MILLIS = 100;
 
+  private static final JsonMapper JSON = Json.mapper();
+
   private final NativeLibrary library;
-  private final JsonMapper json = JsonMapper.shared();
   private final Map<String, Object> client;
 
   /**
@@ -48,18 +51,43 @@ final class HelmCalls {
   }
 
   /**
-   * Runs an operation and decodes its result.
+   * Runs an operation and decodes its result, which may be {@code null}.
    *
    * @throws HelmException if the operation fails
    */
-  <T> T call(String operation, Map<String, Object> options, Class<T> type) {
-    var request =
-        Map.of("client", client, "debug", log.isLoggable(Level.DEBUG), "options", options);
+  <T> T call(String operation, Map<String, Object> request, Class<T> type) {
+    return call(operation, request, JSON.constructType(type));
+  }
+
+  /**
+   * Runs an operation and decodes its result, a list.
+   *
+   * @throws HelmException if the operation fails
+   */
+  <T> List<T> list(String operation, Map<String, Object> request, Class<T> type) {
+    var listType = JSON.getTypeFactory().constructCollectionType(List.class, type);
+    return List.copyOf(this.<List<T>>call(operation, request, listType));
+  }
+
+  /**
+   * Runs an operation and decodes its result, a map of values.
+   *
+   * @throws HelmException if the operation fails
+   */
+  Map<String, @Nullable Object> values(String operation, Map<String, Object> request) {
+    var type = JSON.getTypeFactory().constructMapType(Map.class, String.class, Object.class);
+    return ModelSupport.immutableValues(
+        this.<Map<String, @Nullable Object>>call(operation, request, type));
+  }
+
+  private <T> T call(String operation, Map<String, Object> request, JavaType type) {
+    var envelope =
+        Map.of("client", client, "debug", log.isLoggable(Level.DEBUG), "request", request);
     var number = ThreadLocalRandom.current().nextLong();
-    var document = json.writeValueAsString(request);
+    var document = JSON.writeValueAsString(envelope);
     var response = await(number, THREADS.submit(() -> library.call(number, operation, document)));
     try {
-      return decode(operation, json.readTree(response), type);
+      return decode(operation, JSON.readTree(response), type);
     } catch (JacksonException error) {
       throw new HelmException(Reason.OTHER, operation, "unexpected response", null, error);
     }
@@ -94,7 +122,7 @@ final class HelmCalls {
     }
   }
 
-  private <T> T decode(String operation, JsonNode response, Class<T> type) {
+  private static <T> T decode(String operation, JsonNode response, JavaType type) {
     var failure = response.get("failure");
     for (var line : response.path("log")) {
       // The exception already reports a failure, so its log lines are only details.
@@ -102,7 +130,7 @@ final class HelmCalls {
       log.log(level, "{0}: {1}", operation, line.path("message").asString());
     }
     if (failure == null) {
-      return json.treeToValue(response.get("result"), type);
+      return JSON.treeToValue(response.get("result"), type);
     }
     throw new HelmException(
         Reason.valueOf(failure.get("reason").asString()),
@@ -117,9 +145,7 @@ final class HelmCalls {
     return name.equals("WARN") ? Level.WARNING : Level.valueOf(name);
   }
 
-  private @Nullable Release release(@Nullable JsonNode release) {
-    return release == null
-        ? null
-        : json.treeToValue(release, NativeReleasePayload.class).toRelease();
+  private static @Nullable Release release(@Nullable JsonNode release) {
+    return release == null ? null : JSON.treeToValue(release, Release.class);
   }
 }

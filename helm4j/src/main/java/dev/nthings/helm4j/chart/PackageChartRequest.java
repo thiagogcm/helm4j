@@ -1,6 +1,7 @@
 package dev.nthings.helm4j.chart;
 
 import java.nio.file.Path;
+import java.util.function.Consumer;
 
 import dev.nthings.helm4j.TlsOptions;
 import dev.nthings.helm4j.internal.ModelSupport;
@@ -28,7 +29,6 @@ public record PackageChartRequest(
     key = ModelSupport.normalizeBlankToNull(key);
     keyring = ModelSupport.normalizeBlankToNull(keyring);
     passphraseFile = ModelSupport.normalizeBlankToNull(passphraseFile);
-    tls = tls == null ? TlsOptions.none() : tls;
   }
 
   public static Builder builder() {
@@ -45,7 +45,7 @@ public record PackageChartRequest(
     private @Nullable String key;
     private @Nullable String keyring;
     private @Nullable String passphraseFile;
-    private TlsOptions tls = TlsOptions.none();
+    private final TlsOptions tls = new TlsOptions();
 
     private Builder() {}
 
@@ -94,8 +94,8 @@ public record PackageChartRequest(
       return this;
     }
 
-    public Builder tls(TlsOptions value) {
-      this.tls = value;
+    public Builder tls(Consumer<? super TlsOptions> configure) {
+      configure.accept(tls);
       return this;
     }
 

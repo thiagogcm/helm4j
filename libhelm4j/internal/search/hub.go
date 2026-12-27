@@ -10,7 +10,7 @@ import (
 	"path"
 	"time"
 
-	"github.com/thiagogcm/libhelm4j/internal/helmenv"
+	"github.com/thiagogcm/libhelm4j/internal/helm"
 )
 
 const (
@@ -21,7 +21,7 @@ const (
 var errHubHostnameNotProvided = errors.New("no hostname provided")
 
 // Hub searches the charts of a Helm hub.
-func Hub(ctx context.Context, _ *helmenv.Env, opts Options) (Response, error) {
+func Hub(ctx context.Context, _ *helm.Env, opts Options) (Response, error) {
 	endpoint := opts.Endpoint
 	if endpoint == "" {
 		endpoint = defaultHubEndpoint

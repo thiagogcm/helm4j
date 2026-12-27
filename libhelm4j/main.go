@@ -14,40 +14,32 @@ import (
 	"unsafe"
 
 	"github.com/thiagogcm/libhelm4j/internal/dependency"
-	"github.com/thiagogcm/libhelm4j/internal/getrelease"
-	"github.com/thiagogcm/libhelm4j/internal/history"
-	"github.com/thiagogcm/libhelm4j/internal/install"
 	"github.com/thiagogcm/libhelm4j/internal/lint"
-	"github.com/thiagogcm/libhelm4j/internal/list"
 	"github.com/thiagogcm/libhelm4j/internal/pkg"
 	"github.com/thiagogcm/libhelm4j/internal/pull"
 	"github.com/thiagogcm/libhelm4j/internal/push"
 	"github.com/thiagogcm/libhelm4j/internal/registry"
+	"github.com/thiagogcm/libhelm4j/internal/release"
 	"github.com/thiagogcm/libhelm4j/internal/repomgr"
-	"github.com/thiagogcm/libhelm4j/internal/rollback"
 	"github.com/thiagogcm/libhelm4j/internal/rpc"
 	"github.com/thiagogcm/libhelm4j/internal/search"
 	"github.com/thiagogcm/libhelm4j/internal/show"
-	"github.com/thiagogcm/libhelm4j/internal/status"
 	"github.com/thiagogcm/libhelm4j/internal/template"
-	"github.com/thiagogcm/libhelm4j/internal/test"
-	"github.com/thiagogcm/libhelm4j/internal/uninstall"
-	"github.com/thiagogcm/libhelm4j/internal/upgrade"
 	"github.com/thiagogcm/libhelm4j/internal/version"
 )
 
 var server = rpc.NewServer(map[string]rpc.Operation{
 	"version": rpc.Bind(version.Run),
 
-	"release.get":       rpc.Bind(getrelease.Run),
-	"release.history":   rpc.Bind(history.Run),
-	"release.install":   rpc.Bind(install.Run),
-	"release.list":      rpc.Bind(list.Run),
-	"release.rollback":  rpc.Bind(rollback.Run),
-	"release.status":    rpc.Bind(status.Run),
-	"release.test":      rpc.Bind(test.Run),
-	"release.uninstall": rpc.Bind(uninstall.Run),
-	"release.upgrade":   rpc.Bind(upgrade.Run),
+	"release.computedValues": rpc.Bind(release.ComputedValues),
+	"release.get":            rpc.Bind(release.Get),
+	"release.history":        rpc.Bind(release.History),
+	"release.install":        rpc.Bind(release.Install),
+	"release.list":           rpc.Bind(release.List),
+	"release.rollback":       rpc.Bind(release.Rollback),
+	"release.test":           rpc.Bind(release.Test),
+	"release.uninstall":      rpc.Bind(release.Uninstall),
+	"release.upgrade":        rpc.Bind(release.Upgrade),
 
 	"chart.buildDependencies":  rpc.Bind(dependency.Build),
 	"chart.listDependencies":   rpc.Bind(dependency.List),

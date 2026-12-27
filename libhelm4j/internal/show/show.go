@@ -17,16 +17,13 @@ import (
 	"k8s.io/cli-runtime/pkg/printers"
 	"sigs.k8s.io/yaml"
 
-	"github.com/thiagogcm/libhelm4j/internal/helmenv"
+	"github.com/thiagogcm/libhelm4j/internal/helm"
 )
 
 // Options captures the Helm flags relevant to `helm show` and chart discovery.
 type Options struct {
 	Mode  action.ShowOutputFormat `json:"mode"`
-	Chart string                  `json:"chart"`
-
-	// Chart resolution (shared with install, upgrade, template, pull)
-	helmenv.ChartPathOpts
+	Chart helm.Chart              `json:"chart"`
 
 	// Show-specific
 	JSONPathTemplate string `json:"jsonpath,omitempty"`
@@ -48,16 +45,11 @@ type Response struct {
 }
 
 // Run returns the parts of a chart that opts.Mode selects.
-func Run(_ context.Context, env *helmenv.Env, opts Options) (Response, error) {
-	if err := env.ConnectChartRegistry(opts.Chart, opts.ChartPathOpts); err != nil {
-		return Response{}, err
-	}
-
+func Run(_ context.Context, env *helm.Env, opts Options) (Response, error) {
 	client := action.NewShow(opts.Mode, env.Config)
 	client.JSONPathTemplate = opts.JSONPathTemplate
-	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions, opts.Chart)
 
-	chartPath, ch, err := helmenv.LocateAndLoadChart(opts.Chart, env.Settings, client)
+	chartPath, ch, err := env.LocateChart(opts.Chart)
 	if err != nil {
 		return Response{}, err
 	}

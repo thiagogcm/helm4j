@@ -8,7 +8,7 @@ import java.util.Map;
 import dev.nthings.helm4j.ClusterConnection;
 import dev.nthings.helm4j.HelmClient;
 import dev.nthings.helm4j.HelmException;
-import dev.nthings.helm4j.release.HistoryEntry;
+import dev.nthings.helm4j.release.ReleaseSummary;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -39,22 +39,15 @@ class HelmCliTest {
 
   @Test
   void bothChangeTheSameRelease() {
-    helm.releases()
-        .install(b ->
-            b.releaseName("demo").chart(chart.reference()).values(Map.of("message", "library")));
+    helm.releases().install("demo", chart.reference(), o -> o.values(Map.of("message", "library")));
     namespace.helm("upgrade", "demo", directory.toString(), "--set", "message=cli");
     helm.releases()
-        .upgrade(b ->
-            b.releaseName("demo")
-                .chart(chart.reference())
-                .values(Map.of("message", "library again")));
+        .upgrade("demo", chart.reference(), o -> o.values(Map.of("message", "library again")));
     namespace.helm("rollback", "demo", "2");
 
     assertEquals(
         List.of(1, 2, 3, 4),
-        helm.releases().history(b -> b.releaseName("demo")).stream()
-            .map(HistoryEntry::revision)
-            .toList());
+        helm.releases().history("demo").stream().map(ReleaseSummary::revision).toList());
     assertEquals(
         "cli", namespace.kubectl("get", "configmap", "demo", "-o", "jsonpath={.data.message}"));
   }
@@ -77,12 +70,10 @@ class HelmCliTest {
         HelmException.class,
         () ->
             helm.releases()
-                .upgrade(b ->
-                    b.releaseName("demo")
-                        .chart(chart.reference())
-                        .install(true)
-                        .rollbackOnFailure(true)
-                        .timeout(Duration.ofSeconds(3))));
+                .upgrade(
+                    "demo",
+                    chart.reference(),
+                    o -> o.installIfMissing().rollbackOnFailure().timeout(Duration.ofSeconds(3))));
 
     assertEquals("", namespace.helm("list", "--short"));
     assertEquals(

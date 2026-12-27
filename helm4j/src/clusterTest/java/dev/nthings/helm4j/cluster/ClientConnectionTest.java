@@ -12,6 +12,7 @@ import dev.nthings.helm4j.HelmException;
 import dev.nthings.helm4j.HelmException.Reason;
 import dev.nthings.helm4j.ReleaseStorage;
 import dev.nthings.helm4j.release.Release;
+import dev.nthings.helm4j.release.ReleaseSummary;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -67,13 +68,10 @@ class ClientConnectionTest {
         connect(
             ClusterConnection.apiServer(
                 namespace.server(), token, namespace.certificateAuthority()));
-    helm.releases()
-        .install(b -> b.releaseName("demo").chart(chart.reference()).namespace(namespace.name()));
+    helm.releases(namespace.name()).install("demo", chart.reference());
 
     var error =
-        assertThrows(
-            HelmException.class,
-            () -> helm.releases().list(b -> b.namespace(otherNamespace.name())));
+        assertThrows(HelmException.class, () -> helm.releases(otherNamespace.name()).list());
     assertEquals(Reason.ACCESS_DENIED, error.reason());
     assertTrue(error.getMessage().contains("system:serviceaccount:" + account), error::getMessage);
     assertEquals("default", namespace.kubectl("get", "configmap", "demo", "-o", MESSAGE));
@@ -142,11 +140,10 @@ class ClientConnectionTest {
   }
 
   private static Release install(HelmClient helm, String name, TestChart chart) {
-    return helm.releases()
-        .install(b -> b.releaseName(name).chart(chart.reference()).values(Map.of("message", name)));
+    return helm.releases().install(name, chart.reference(), o -> o.values(Map.of("message", name)));
   }
 
   private static List<String> releases(HelmClient helm) {
-    return helm.releases().list(b -> {}).stream().map(Release::name).toList();
+    return helm.releases().list().stream().map(ReleaseSummary::name).toList();
   }
 }

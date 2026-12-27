@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Objects;
 
 import dev.nthings.helm4j.ListResult;
-import dev.nthings.helm4j.chart.ChartRef;
+import dev.nthings.helm4j.chart.Chart;
 import dev.nthings.helm4j.chart.Charts;
 import dev.nthings.helm4j.chart.DependencyRequest;
 import dev.nthings.helm4j.chart.DependencyResult;
@@ -27,6 +27,7 @@ import dev.nthings.helm4j.chart.ShowRequest;
 import dev.nthings.helm4j.chart.ShowResult;
 import dev.nthings.helm4j.chart.TemplateRequest;
 import dev.nthings.helm4j.chart.TemplateResult;
+import dev.nthings.helm4j.release.Release;
 
 import org.jspecify.annotations.Nullable;
 
@@ -103,14 +104,13 @@ record NativeCharts(HelmCalls calls) implements Charts {
   }
 
   @Override
-  public ShowResult show(ShowMode mode, ChartRef chartReference, ShowRequest request) {
+  public ShowResult show(ShowMode mode, Chart chart, ShowRequest request) {
     var response =
-        calls.call(
-            "chart.show", NativeOptions.show(mode, chartReference, request), ShowPayload.class);
+        calls.call("chart.show", NativeOptions.show(mode, chart, request), ShowPayload.class);
     var sections = response.sections();
     return new ShowResult(
         mode,
-        chartReference.asReference(),
+        chart.toString(),
         response.chartPath(),
         sections.chart(),
         sections.values(),
@@ -123,7 +123,7 @@ record NativeCharts(HelmCalls calls) implements Charts {
   public TemplateResult template(TemplateRequest request) {
     var response =
         calls.call("chart.template", NativeOptions.template(request), TemplatePayload.class);
-    return new TemplateResult(response.release().toRelease(), response.manifest());
+    return new TemplateResult(response.release(), response.manifest());
   }
 
   @Override
@@ -158,7 +158,7 @@ record NativeCharts(HelmCalls calls) implements Charts {
       @Nullable String readme,
       List<String> crds) {}
 
-  private record TemplatePayload(NativeReleasePayload release, String manifest) {}
+  private record TemplatePayload(Release release, String manifest) {}
 
   private record LintPayload(
       List<LintMessagePayload> messages, int totalCharts, int chartsTested, int chartsFailed) {}

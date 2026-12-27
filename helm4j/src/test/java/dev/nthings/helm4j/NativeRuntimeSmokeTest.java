@@ -5,16 +5,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 
-import dev.nthings.helm4j.chart.ChartRef;
+import dev.nthings.helm4j.chart.Chart;
 import dev.nthings.helm4j.chart.DependencyRequest;
 import dev.nthings.helm4j.chart.LintRequest;
 import dev.nthings.helm4j.chart.PackageChartRequest;
 import dev.nthings.helm4j.chart.ShowMode;
 import dev.nthings.helm4j.chart.ShowRequest;
 import dev.nthings.helm4j.chart.TemplateRequest;
+import dev.nthings.helm4j.chart.Values;
 import dev.nthings.helm4j.release.DryRunMode;
-import dev.nthings.helm4j.release.InstallRelease;
-import dev.nthings.helm4j.release.Release;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -81,7 +80,7 @@ class NativeRuntimeSmokeTest {
   @Test
   void showsChartMetadataWithHelmFieldNames() {
     var result =
-        helm.charts().show(ShowMode.ALL, ChartRef.local(chart), ShowRequest.builder().build());
+        helm.charts().show(ShowMode.ALL, Chart.local(chart), ShowRequest.builder().build());
 
     assertTrue(result.metadataYaml().contains("appVersion: 4.5.6"), result::metadataYaml);
     assertEquals("size: 1", result.valuesYaml().strip());
@@ -92,8 +91,8 @@ class NativeRuntimeSmokeTest {
     var request =
         TemplateRequest.builder()
             .releaseName("demo")
-            .chart(ChartRef.local(chart))
-            .values(Map.of("size", 9_007_199_254_740_993L))
+            .chart(Chart.local(chart))
+            .values(Values.of(Map.of("size", 9_007_199_254_740_993L)))
             .build();
 
     var manifest = helm.charts().template(request).manifest();
@@ -106,10 +105,13 @@ class NativeRuntimeSmokeTest {
     var rendered =
         helm.charts()
             .template(
-                TemplateRequest.builder().releaseName("demo").chart(ChartRef.local(chart)).build());
+                TemplateRequest.builder().releaseName("demo").chart(Chart.local(chart)).build());
+
+    var installed =
+        helm.releases().install("demo", Chart.local(chart), o -> o.dryRun(DryRunMode.CLIENT));
 
     assertTrue(rendered.manifest().contains("namespace: default"), rendered::manifest);
-    assertEquals("default", dryRunInstall().namespace());
+    assertEquals("default", installed.namespace());
   }
 
   @Test
@@ -125,15 +127,5 @@ class NativeRuntimeSmokeTest {
     assertEquals(0, lint.chartsFailed());
     assertEquals(directory.resolve("demo-1.2.3.tgz").toString(), archive.path());
     assertTrue(dependencies.output().contains("no dependencies"), dependencies::output);
-  }
-
-  private Release dryRunInstall() {
-    return helm.releases()
-        .install(
-            InstallRelease.builder()
-                .releaseName("demo")
-                .chart(ChartRef.local(chart))
-                .dryRun(DryRunMode.CLIENT)
-                .build());
   }
 }

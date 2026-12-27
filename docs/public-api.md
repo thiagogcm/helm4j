@@ -15,14 +15,14 @@ Each client has its own settings, so one process can work with several clusters 
 var connection = ClusterConnection.apiServer(url, token, certificateAuthority);
 
 var helm = HelmClient.create(o -> o.cluster(connection).storage(ReleaseStorage.configMaps()));
-helm.releases().list(b -> b.namespace("apps"));
+helm.releases("apps").list();
 ```
 
-| Option     | Selects                                           | Without it                                                             |
-| ---------- | ------------------------------------------------- | ---------------------------------------------------------------------- |
-| `cluster`  | The Kubernetes cluster and the credentials for it | `KUBECONFIG` and the `HELM_KUBE*` environment variables, like the CLI  |
-| `storage`  | Where Helm keeps the releases                     | `HELM_DRIVER`, and otherwise Secrets                                   |
-| `files`    | The repository and registry files                 | The files of the Helm CLI, which `HELM_*` environment variables select |
+| Option    | Selects                                           | Without it                                                             |
+| --------- | ------------------------------------------------- | ---------------------------------------------------------------------- |
+| `cluster` | The Kubernetes cluster and the credentials for it | `KUBECONFIG` and the `HELM_KUBE*` environment variables, like the CLI  |
+| `storage` | Where Helm keeps the releases                     | `HELM_DRIVER`, and otherwise Secrets                                   |
+| `files`   | The repository and registry files                 | The files of the Helm CLI, which `HELM_*` environment variables select |
 
 ### Cluster
 
@@ -51,76 +51,114 @@ A client keeps the token that it was created with. When the token changes, creat
 
 `HelmFiles.in(directory)` puts all files below one directory, which separates the repositories and registry logins of a client from the Helm CLI and from other clients. Use `HelmFiles.builder()` to set single paths. For a registry without a login of its own, Helm also looks in the configuration of Docker.
 
-## Operations
+## Releases
 
-Every request-based operation has two overloads: a `Consumer<Builder>` for inline configuration and a pre-built request for reuse.
+`helm.releases("apps")` works in one namespace. `helm.releases()` uses the namespace of the kubeconfig context, and otherwise `default`. For a client without the [`cluster` option](#cluster), the `HELM_NAMESPACE` environment variable comes first.
 
-### Releases
+```java
+var apps = helm.releases("apps");
 
-| Method        | Request            | Result                     |
-| ------------- | ------------------ | -------------------------- |
-| `install`     | `InstallRelease`   | `Release`                  |
-| `upgrade`     | `UpgradeRelease`   | `Release`                  |
-| `uninstall`   | `UninstallRelease` | `UninstallReport`          |
-| `status`      | `StatusRelease`    | `Release`                  |
-| `rollback`    | `RollbackRelease`  | `RollbackReport`           |
-| `history`     | `ReleaseHistory`   | `ListResult<HistoryEntry>` |
-| `list`        | `ListReleases`     | `ListResult<Release>`      |
-| `test`        | `TestRelease`      | `TestResult`               |
-| `getAll`      | `GetRelease`       | `GetAllResult`             |
-| `getValues`   | `GetRelease`       | `GetValuesResult`          |
-| `getManifest` | `GetRelease`       | `GetManifestResult`        |
-| `getHooks`    | `GetRelease`       | `GetHooksResult`           |
-| `getNotes`    | `GetRelease`       | `GetNotesResult`           |
-| `getMetadata` | `GetRelease`       | `GetMetadataResult`        |
+apps.install("web", Chart.repository("bitnami/nginx", "21.0.0"), o -> o
+    .createNamespace()
+    .values(Values.file(Path.of("values.yaml")).and(Map.of("replicaCount", 3)))
+    .timeout(Duration.ofMinutes(2)));
+```
 
-Requests without a `namespace` use the one of the kubeconfig context, and otherwise `default`. For a client without the [`cluster` option](#cluster), the `HELM_NAMESPACE` environment variable comes first. `install`, and `upgrade` with `install(true)`, create a missing namespace only with `createNamespace(true)`.
+| Method                          | Options            | Result                                                                               |
+| ------------------------------- | ------------------ | ------------------------------------------------------------------------------------ |
+| `install(name, chart, options)` | `InstallOptions`   | `Release`                                                                            |
+| `upgrade(name, chart, options)` | `UpgradeOptions`   | `Release`                                                                            |
+| `rollback(name, options)`       | `RollbackOptions`  | `Release`, the revision that the rollback creates                                    |
+| `uninstall(name, options)`      | `UninstallOptions` | `Optional<ReleaseSummary>`, empty only for a missing release with `ignoreNotFound()` |
+| `get(name, options)`            | `GetOptions`       | `Release`                                                                            |
+| `computedValues(name, options)` | `GetOptions`       | `Map<String, Object>`, with the defaults of the chart                                |
+| `history(name, options)`        | `HistoryOptions`   | `List<ReleaseSummary>`, oldest first                                                 |
+| `list(options)`                 | `ListOptions`      | `List<ReleaseSummary>`, in every state                                               |
+| `test(name, options)`           | `TestOptions`      | `List<TestRun>`, up to the first test that fails                                     |
 
-These options shape every release change:
+### Options
 
-| Option          | Without it                                                                                    |
-| --------------- | --------------------------------------------------------------------------------------------- |
-| `waitMode`      | `WATCHER`: the call returns when the resources are ready                                      |
-| `timeout`       | 5 minutes. The limit applies to each Kubernetes wait, such as one hook, not to the whole call |
-| `applyStrategy` | `install` uses server-side apply. `upgrade` and `rollback` keep the strategy of the release   |
-| `maxHistory`    | Helm keeps every revision                                                                     |
+Required values are parameters, and everything else is an option. Leave out the last parameter to accept every default.
+
+These defaults shape a change of a release:
+
+| Option            | Without it                                                                                          |
+| ----------------- | --------------------------------------------------------------------------------------------------- |
+| `waitMode`        | `WATCHER`: the call returns when the resources are ready                                            |
+| `timeout`         | 5 minutes. The limit applies to each Kubernetes wait, such as one hook, not to the whole call       |
+| `applyStrategy`   | `install` uses server-side apply. `upgrade` and `rollback` keep the strategy of the release         |
+| `createNamespace` | A missing namespace is a failure                                                                    |
+| `valuesPolicy`    | `upgrade` drops the values of the current revision if it supplies its own, and otherwise keeps them |
+| `maxHistory`      | Helm keeps every revision                                                                           |
+
+Options are ordinary code, so operations can share them:
+
+```java
+Consumer<DeployOptions<?>> careful = o -> o.rollbackOnFailure().timeout(Duration.ofMinutes(2));
+
+apps.install("web", web, careful);
+apps.upgrade("api", api, careful);
+```
+
+### Release data
+
+`Release` holds a revision with its values, manifest, hooks, notes, and labels, so reading a release takes one call. `ReleaseSummary` leaves the content out. `values()` returns what the user supplied, and `computedValues` adds the defaults of the chart.
+
+A test that fails is a result with the status `FAILED`. `test` throws only if it cannot run the tests to their end.
 
 Helm4J applies resources with the field manager `helm`, like the Helm CLI, so both can manage the same release.
 
-`list` returns releases in every state unless `states` selects some, for example `deployed`, `failed`, or `pending`. `history` returns the oldest revision first, and `max` keeps the latest ones.
+## Charts
 
-### Charts
-
-| Method             | Request                               | Result                         |
-| ------------------ | ------------------------------------- | ------------------------------ |
-| `searchRepository` | `SearchCharts`                        | `ListResult<RepoChartSummary>` |
-| `searchHub`        | `SearchHub`                           | `ListResult<HubChartSummary>`  |
-| `show`             | `ShowMode`, `ChartRef`, `ShowRequest` | `ShowResult`                   |
-| `template`         | `TemplateRequest`                     | `TemplateResult`               |
-| `lint`             | `LintRequest`                         | `LintResult`                   |
-| `pull`             | `PullRequest`                         | `PullResult`                   |
-| `push`             | `PushRequest`                         | `PushResult`                   |
-| `packageChart`     | `PackageChartRequest`                 | `PackageChartResult`           |
-| `dependency`       | `DependencyRequest`                   | `DependencyResult`             |
-
-`ChartRef` distinguishes repository, OCI, and local charts:
+`Chart` names a chart and tells how to fetch it. Each kind offers only the options that apply to it:
 
 ```java
-ChartRef.repo("bitnami/nginx");
-ChartRef.repo("bitnami/nginx", "21.0.0");
-ChartRef.oci("oci://registry.example.com/team/chart");
-ChartRef.local(Path.of("charts/my-chart"));
+Chart.local(Path.of("charts/web"));
+Chart.repository("bitnami/nginx", "21.0.0");
+Chart.repository("nginx", o -> o.repositoryUrl("https://charts.example.com"));
+Chart.oci("oci://registry.example.com/charts/web", o -> o
+    .version("1.4.0")
+    .credentials(new Credentials("robot", token)));
 ```
 
-A chart reference without a version resolves to the latest stable version. Set `includePreReleaseVersions` on `ChartSource` to let pre-releases count as the latest. It has no effect when the reference selects a version, including through an OCI tag or digest.
+| Subject      | Behavior                                                                                                                                                                                |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Version      | Without one, Helm takes the latest stable version. `includePreReleases()` also considers pre-releases, unless the version, tag, or digest already selects one                           |
+| Credentials  | Only the host of the chart gets them. Other hosts, such as the registries of its dependencies, use the login that `registries().login(...)` saved                                       |
+| Dependencies | `install`, `upgrade`, and `template` reject a chart that lacks a dependency it declares. `updateDependencies()`, or `dependencyUpdate(true)` for `template`, downloads the missing ones |
 
-`install`, `upgrade`, and `template` reject a chart that lacks a dependency it declares. Set `dependencyUpdate(true)` to download the missing ones. The rendered manifest of `template` includes hooks unless `disableHooks` is set.
+> [!WARNING]
+> `passCredentialsToAllHosts()` sends the credentials to every host that the chart names. Use it only for charts that you trust.
 
-In `values`, `null` removes a default value of the chart.
+### Values
 
-Credentials, TLS, and repository lookup settings belong to `ChartSource`. Helm sends the credentials only to the host of `repositoryUrl` or, without one, to the host that the chart reference names. Other hosts, such as the registries of chart dependencies, use the credentials saved by `registries().login(...)`. Set `passCredentialsToAllHosts` to send them everywhere, and only for charts that you trust. `dependency` currently performs `helm dependency list`; build and update are not exposed by `DependencyRequest`.
+`Values` combines maps, YAML text, and files. Helm merges them, and a later source wins over an earlier one:
 
-### Repositories
+```java
+Values.file(Path.of("values.yaml")).and(Values.yaml(overrides)).and(Map.of("replicaCount", 3));
+```
+
+`null` removes a default value of the chart.
+
+### Chart operations
+
+The operations on charts, repositories, and registries take a request, either as a `Consumer<Builder>` or pre-built.
+
+| Method             | Request                            | Result                         |
+| ------------------ | ---------------------------------- | ------------------------------ |
+| `searchRepository` | `SearchCharts`                     | `ListResult<RepoChartSummary>` |
+| `searchHub`        | `SearchHub`                        | `ListResult<HubChartSummary>`  |
+| `show`             | `ShowMode`, `Chart`, `ShowRequest` | `ShowResult`                   |
+| `template`         | `TemplateRequest`                  | `TemplateResult`               |
+| `lint`             | `LintRequest`                      | `LintResult`                   |
+| `pull`             | `PullRequest`                      | `PullResult`                   |
+| `push`             | `PushRequest`                      | `PushResult`                   |
+| `packageChart`     | `PackageChartRequest`              | `PackageChartResult`           |
+| `dependency`       | `DependencyRequest`                | `DependencyResult`             |
+
+The rendered manifest of `template` includes hooks unless `disableHooks` is set. `dependency` performs `helm dependency list`.
+
+## Repositories
 
 | Method   | Request              | Result                              |
 | -------- | -------------------- | ----------------------------------- |
@@ -131,20 +169,20 @@ Credentials, TLS, and repository lookup settings belong to `ChartSource`. Helm s
 
 `add` accepts a name that is already in use only with the same settings or with `forceUpdate(true)`. Helm4J and the Helm CLI share the repository file, and can change it at the same time.
 
-### Registries
+## Registries
 
 | Method   | Request          | Result           |
 | -------- | ---------------- | ---------------- |
 | `login`  | `RegistryLogin`  | `RegistryResult` |
 | `logout` | `RegistryLogout` | `RegistryResult` |
 
-### Version
+## Version
 
 `helm.version()` returns the versions of `libhelm4j`, Helm, and Go as `VersionInfo`.
 
 ## Results
 
-Methods return typed records. `ListResult<T>` is immutable and implements `Iterable<T>`; it also provides `size()`, `isEmpty()`, `stream()`, and `first()`.
+Methods return immutable records. Charts and repositories return lists as `ListResult<T>`, which implements `Iterable<T>` and also provides `size()`, `isEmpty()`, `stream()`, and `first()`.
 
 ## Failures
 
@@ -166,10 +204,10 @@ When a failed `install` or `upgrade` has already created a revision, `release()`
 
 ```java
 try {
-  helm.releases().upgrade(request);
+  apps.upgrade("web", chart);
 } catch (HelmException failure) {
   switch (failure.reason()) {
-    case OPERATION_IN_PROGRESS -> retryLater(request);
+    case OPERATION_IN_PROGRESS -> retryLater();
     case TIMEOUT -> report(failure.release().orElseThrow());
     default -> throw failure;
   }
@@ -182,6 +220,6 @@ Invalid arguments throw `NullPointerException` or `IllegalArgumentException` ins
 
 Operations block the calling thread until Helm is done. They suit virtual threads, because the native call runs in a platform thread of its own.
 
-To cancel an operation, interrupt the thread that called it, for example with `Future.cancel(true)` or `ExecutorService.shutdownNow()`. Helm then stops waiting for the resources of the release and marks the release as failed. With `rollbackOnFailure(true)`, it still rolls back or uninstalls first. The operation throws `HelmException` with the reason `CANCELLED`, and the thread stays interrupted.
+To cancel an operation, interrupt the thread that called it, for example with `Future.cancel(true)` or `ExecutorService.shutdownNow()`. Helm then stops waiting for the resources of the release and marks the release as failed. With `rollbackOnFailure()`, it still rolls back or uninstalls first. The operation throws `HelmException` with the reason `CANCELLED`, and the thread stays interrupted.
 
 An interrupt has no effect on a request that Helm has already sent, such as a download or a change to a resource. The operation returns after that request.

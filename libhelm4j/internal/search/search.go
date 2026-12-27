@@ -15,7 +15,7 @@ import (
 	"helm.sh/helm/v4/pkg/helmpath"
 	"helm.sh/helm/v4/pkg/repo/v1"
 
-	"github.com/thiagogcm/libhelm4j/internal/helmenv"
+	"github.com/thiagogcm/libhelm4j/internal/helm"
 )
 
 // searchMaxScore is the threshold passed to the upstream search.Index.
@@ -57,7 +57,7 @@ type Response struct {
 }
 
 // Repositories searches the cached indexes of the configured repositories.
-func Repositories(_ context.Context, env *helmenv.Env, opts Options) (Response, error) {
+func Repositories(_ context.Context, env *helm.Env, opts Options) (Response, error) {
 	// Build a search index using the upstream search package.
 	rf, repoURLByName, err := loadRepoIndex(env.Settings.RepositoryConfig)
 	if err != nil {
@@ -101,7 +101,7 @@ func Repositories(_ context.Context, env *helmenv.Env, opts Options) (Response, 
 	versionExpr := opts.Version
 	if versionExpr == "" {
 		if opts.Devel {
-			versionExpr = helmenv.AnyVersion
+			versionExpr = helm.AnyVersion
 		} else {
 			versionExpr = ">0.0.0"
 		}

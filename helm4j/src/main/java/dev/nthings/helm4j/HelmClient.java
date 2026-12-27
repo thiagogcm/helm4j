@@ -13,10 +13,7 @@ import dev.nthings.helm4j.repository.Repositories;
  *
  * <pre>{@code
  * var helm = HelmClient.create();
- * var release = helm.releases().install(b -> b
- *     .releaseName("nginx")
- *     .chart(ChartRef.repo("bitnami/nginx"))
- *     .namespace("apps"));
+ * var release = helm.releases("apps").install("web", Chart.repository("bitnami/nginx"));
  * }</pre>
  *
  * <p>Threads can share a client. It holds no resources, so there is nothing to close.
@@ -43,8 +40,11 @@ public interface HelmClient {
     return new NativeHelmClient(options.cluster, options.storage, options.files);
   }
 
-  /** The operations on releases. */
+  /** The operations on releases in the namespace that the cluster settings select. */
   Releases releases();
+
+  /** The operations on releases in a namespace. */
+  Releases releases(String namespace);
 
   /** The operations on charts. */
   Charts charts();

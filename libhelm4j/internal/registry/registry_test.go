@@ -11,17 +11,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/thiagogcm/libhelm4j/internal/helm"
 	"github.com/thiagogcm/libhelm4j/internal/helmtest"
 )
 
-const (
-	testUsername = "robot"
-	testPassword = "s3cret"
-)
+var credentials = helm.Credentials{Username: "robot", Password: "s3cret"}
 
 // basicAuth serves the OCI API version endpoint behind basic auth.
 var basicAuth = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-	if username, password, _ := r.BasicAuth(); username != testUsername || password != testPassword {
+	username, password, _ := r.BasicAuth()
+	if (helm.Credentials{Username: username, Password: password}) != credentials {
 		w.Header().Set("WWW-Authenticate", `Basic realm="test"`)
 		w.WriteHeader(http.StatusUnauthorized)
 	}
@@ -46,7 +45,7 @@ func TestLoginStoresCredentialsAndLogoutRemovesThem(t *testing.T) {
 	host := newBasicAuthRegistry(t)
 	config := useRegistryConfig(t)
 
-	if _, err := Login(t.Context(), helmtest.Env(), Options{Hostname: host, Username: testUsername, Password: testPassword, PlainHTTP: true}); err != nil {
+	if _, err := Login(t.Context(), helmtest.Env(), Options{Hostname: host, Credentials: credentials, TLS: helm.TLS{PlainHTTP: true}}); err != nil {
 		t.Fatalf("login: %v", err)
 	}
 	if stored, err := os.ReadFile(config); err != nil || !strings.Contains(string(stored), host) {
@@ -66,15 +65,15 @@ func TestLoginTrustsCustomCA(t *testing.T) {
 	t.Cleanup(server.Close)
 	host := strings.TrimPrefix(server.URL, "https://")
 	useRegistryConfig(t)
-	opts := Options{Hostname: host, Username: testUsername, Password: testPassword}
+	opts := Options{Hostname: host, Credentials: credentials}
 
 	if _, err := Login(t.Context(), helmtest.Env(), opts); err == nil {
 		t.Fatal("expected the self-signed certificate to be rejected")
 	}
 
-	opts.CaFile = filepath.Join(t.TempDir(), "ca.pem")
+	opts.TLS.CertificateAuthorityFile = filepath.Join(t.TempDir(), "ca.pem")
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
-	if err := os.WriteFile(opts.CaFile, ca, 0o600); err != nil {
+	if err := os.WriteFile(opts.TLS.CertificateAuthorityFile, ca, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Login(t.Context(), helmtest.Env(), opts); err != nil {
@@ -85,7 +84,7 @@ func TestLoginTrustsCustomCA(t *testing.T) {
 func TestLoginReportsUnreadableCA(t *testing.T) {
 	useRegistryConfig(t)
 
-	opts := Options{Hostname: "localhost:1", Username: testUsername, Password: testPassword, CaFile: filepath.Join(t.TempDir(), "missing.pem")}
+	opts := Options{Hostname: "localhost:1", Credentials: credentials, TLS: helm.TLS{CertificateAuthorityFile: filepath.Join(t.TempDir(), "missing.pem")}}
 	if _, err := Login(t.Context(), helmtest.Env(), opts); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("expected a missing file error, got %v", err)
 	}

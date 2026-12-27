@@ -6,17 +6,13 @@ import (
 
 	"helm.sh/helm/v4/pkg/action"
 
-	"github.com/thiagogcm/libhelm4j/internal/helmenv"
+	"github.com/thiagogcm/libhelm4j/internal/helm"
 )
 
 // Options captures the Helm flags relevant to `helm pull`.
 type Options struct {
-	Chart string `json:"chart"`
+	Chart helm.Chart `json:"chart"`
 
-	// Chart resolution (shared with install, upgrade, template, show)
-	helmenv.ChartPathOpts
-
-	// Pull behaviour
 	Untar    bool   `json:"untar,omitempty"`
 	UntarDir string `json:"untarDir,omitempty"`
 	DestDir  string `json:"destDir,omitempty"`
@@ -28,15 +24,15 @@ type Response struct {
 }
 
 // Run downloads a chart.
-func Run(_ context.Context, env *helmenv.Env, opts Options) (Response, error) {
-	if err := env.ConnectChartRegistry(opts.Chart, opts.ChartPathOpts); err != nil {
+func Run(_ context.Context, env *helm.Env, opts Options) (Response, error) {
+	if err := env.ConnectChartRegistry(opts.Chart); err != nil {
 		return Response{}, err
 	}
 
 	client := action.NewPull(action.WithConfig(env.Config))
 	client.Settings = env.Settings
 
-	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions, opts.Chart)
+	opts.Chart.ApplyTo(&client.ChartPathOptions)
 
 	// Pull-specific
 	client.Untar = opts.Untar
@@ -47,6 +43,6 @@ func Run(_ context.Context, env *helmenv.Env, opts Options) (Response, error) {
 		client.DestDir = opts.DestDir
 	}
 
-	output, err := client.Run(opts.Chart)
+	output, err := client.Run(opts.Chart.Reference)
 	return Response{Output: output}, err
 }

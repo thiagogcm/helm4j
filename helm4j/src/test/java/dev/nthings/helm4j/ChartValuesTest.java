@@ -5,8 +5,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 
-import dev.nthings.helm4j.chart.ChartRef;
+import dev.nthings.helm4j.chart.Chart;
 import dev.nthings.helm4j.chart.TemplateRequest;
+import dev.nthings.helm4j.chart.Values;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
@@ -57,8 +58,8 @@ class ChartValuesTest {
             .template(
                 TemplateRequest.builder()
                     .releaseName("demo")
-                    .chart(ChartRef.local(chart))
-                    .values(values)
+                    .chart(Chart.local(chart))
+                    .values(Values.of(values))
                     .build())
             .manifest();
 
