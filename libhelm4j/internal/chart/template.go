@@ -39,7 +39,7 @@ type Rendered struct {
 // Template renders a chart without a connection to a cluster.
 func Template(ctx context.Context, env *helm.Env, request TemplateRequest) (*Rendered, error) {
 	options := request.Options
-	if err := env.Connect(ctx, options.Namespace); err != nil {
+	if err := env.ResolveNamespace(options.Namespace); err != nil {
 		return nil, err
 	}
 	loaded, err := env.LoadChart(ctx, request.Chart, options.UpdateDependencies)
