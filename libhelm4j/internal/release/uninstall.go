@@ -39,6 +39,7 @@ func Uninstall(ctx context.Context, env *helm.Env, request UninstallRequest) (*S
 	client := action.NewUninstall(env.Config)
 	client.DryRun = options.DryRun
 	client.WaitStrategy = options.WaitMode.strategy()
+	client.WaitOptions = helm.WaitOptions()
 	client.Timeout = options.Timeout.OrDefault()
 	client.Description = options.Description
 	client.DisableHooks = options.DisableHooks

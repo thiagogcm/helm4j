@@ -45,6 +45,8 @@ With the `cluster` option, Helm ignores `HELM_NAMESPACE` and every `HELM_KUBE*` 
 
 A client keeps the token that it was created with. When the token changes, create another client.
 
+Helm4J does not limit how fast it sends requests, because the Kubernetes API server [protects itself](https://kubernetes.io/docs/concepts/cluster-administration/flow-control/) from too many of them. For a cluster without that protection, limit the requests per second with the environment variable `HELM_QPS`.
+
 ### Storage and files
 
 `ReleaseStorage` is `secrets()`, `configMaps()`, or `sql(connectionString)` for a PostgreSQL database. Helm finds a release only in the storage that it was installed with.

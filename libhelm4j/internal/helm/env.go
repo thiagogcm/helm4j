@@ -65,6 +65,10 @@ func New(client ClientOptions, log slog.Handler) *Env {
 	settings.RepositoryCache = cmp.Or(client.Files.RepositoryCache, settings.RepositoryCache)
 	settings.RegistryConfig = cmp.Or(client.Files.RegistryConfig, settings.RegistryConfig)
 	settings.ContentCache = cmp.Or(client.Files.ContentCache, settings.ContentCache)
+	// Without a limit from the environment, the Kubernetes client allows five
+	// requests a second, which dominates the time to wait for many resources. The
+	// API server has its own protection against too many requests.
+	settings.QPS = cmp.Or(settings.QPS, -1)
 
 	return &Env{
 		Settings: settings,

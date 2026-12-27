@@ -40,6 +40,7 @@ func Rollback(ctx context.Context, env *helm.Env, request RollbackRequest) (*Rel
 	client.Version = options.Revision
 	client.DryRunStrategy = options.DryRun.strategy()
 	client.WaitStrategy = options.WaitMode.strategy()
+	client.WaitOptions = helm.WaitOptions()
 	client.WaitForJobs = options.WaitForJobs
 	client.Timeout = options.Timeout.OrDefault()
 	client.Description = options.Description

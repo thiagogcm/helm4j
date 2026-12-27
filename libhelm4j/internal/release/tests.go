@@ -45,6 +45,7 @@ func Test(ctx context.Context, env *helm.Env, request TestRequest) ([]TestRun, e
 	client := action.NewReleaseTesting(env.Config)
 	client.Namespace = env.Namespace
 	client.Timeout = request.Options.Timeout.OrDefault()
+	client.WaitOptions = helm.WaitOptions()
 	if len(request.Options.Only) > 0 {
 		client.Filters[action.IncludeNameFilter] = request.Options.Only
 	}
