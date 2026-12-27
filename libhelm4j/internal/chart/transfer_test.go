@@ -21,7 +21,7 @@ import (
 
 func TestPullReturnsThePathOfTheChart(t *testing.T) {
 	helmtest.UseFiles(t)
-	server := httptest.NewServer(http.FileServer(http.Dir(filepath.Dir(archive(t)))))
+	server := httptest.NewServer(http.FileServer(http.Dir(filepath.Dir(archive(t, helmtest.Chart(t, "app", nil))))))
 	t.Cleanup(server.Close)
 	request := PullRequest{
 		Chart:     helm.Chart{Reference: server.URL + "/app-1.0.0.tgz"},
@@ -46,6 +46,53 @@ func TestPullReturnsThePathOfTheChart(t *testing.T) {
 	}
 }
 
+func TestPullSendsCredentialsOnlyToTheRepository(t *testing.T) {
+	content, err := os.ReadFile(archive(t, helmtest.Chart(t, "app", nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for toAllHosts, want := range map[bool]string{false: "", true: "robot"} {
+		helmtest.UseFiles(t)
+		var received string
+		storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			received, _, _ = r.BasicAuth()
+			w.Write(content)
+		}))
+		t.Cleanup(storage.Close)
+		repository := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if username, _, _ := r.BasicAuth(); username != "robot" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			fmt.Fprintf(w, "apiVersion: v1\nentries: {app: [{apiVersion: v2, name: app, version: 1.0.0, urls: [%s/app-1.0.0.tgz]}]}\n", storage.URL)
+		}))
+		t.Cleanup(repository.Close)
+
+		if _, err := Pull(t.Context(), helmtest.Env(), PullRequest{
+			Chart: helm.Chart{Reference: "app", Options: helm.ChartOptions{
+				RepositoryURL:             repository.URL,
+				Credentials:               helm.Credentials{Username: "robot", Password: "s3cret"},
+				PassCredentialsToAllHosts: toAllHosts,
+			}},
+			Directory: t.TempDir(),
+		}); err != nil {
+			t.Fatalf("pull: %v", err)
+		}
+		if received != want {
+			t.Errorf("the other host received the user %q, want %q", received, want)
+		}
+	}
+}
+
+func TestInspectTakesNoDirectoryForARepository(t *testing.T) {
+	helmtest.UseFiles(t)
+	t.Chdir(t.TempDir())
+	helmtest.WriteFile(t, "demo/app/Chart.yaml", "apiVersion: v2\nname: app\nversion: 1.0.0\n")
+	if _, err := Inspect(t.Context(), helmtest.Env(), InspectRequest{helm.Chart{Reference: "demo/app"}}); err == nil {
+		t.Error("expected an error for the unknown repository")
+	}
+}
+
 func TestPushReturnsReferenceOfTheChart(t *testing.T) {
 	helmtest.UseFiles(t)
 	server := httptest.NewServer(&fakeRegistry{content: map[string][]byte{}, types: map[string]string{}})
@@ -55,22 +102,27 @@ func TestPushReturnsReferenceOfTheChart(t *testing.T) {
 	tls := helm.TLS{PlainHTTP: true}
 
 	pushed, err := Push(t.Context(), helmtest.Env(), PushRequest{
-		Archive:  archive(t),
+		Archive: archive(t, helmtest.Chart(t, "app", map[string]string{
+			"Chart.yaml": "apiVersion: v2\nname: app\nversion: 1.0.0+build.5\n",
+		})),
 		Registry: directory,
 		Options:  PushOptions{credentials, tls},
 	})
 	if err != nil {
 		t.Fatalf("push: %v", err)
 	}
-	for _, reference := range []string{pushed.Reference, directory + "/app@" + pushed.Digest} {
-		details, err := Inspect(t.Context(), helmtest.Env(), InspectRequest{
-			helm.Chart{Reference: reference, Options: helm.ChartOptions{Credentials: credentials, TLS: tls}},
-		})
+	options := helm.ChartOptions{Credentials: credentials, TLS: tls, IncludePreReleases: true}
+	for _, reference := range []string{
+		pushed.Reference,
+		pushed.Reference + "@" + pushed.Digest,
+		directory + "/app@" + pushed.Digest,
+	} {
+		details, err := Inspect(t.Context(), helmtest.Env(), InspectRequest{helm.Chart{Reference: reference, Options: options}})
 		if err != nil {
 			t.Fatalf("inspect %s: %v", reference, err)
 		}
-		if details.Metadata.Name != "app" {
-			t.Errorf("name of the chart at %s = %q", reference, details.Metadata.Name)
+		if details.Metadata.Version != "1.0.0+build.5" {
+			t.Errorf("version of the chart at %s = %q", reference, details.Metadata.Version)
 		}
 	}
 }
@@ -114,13 +166,10 @@ func (s *fakeRegistry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// archive returns the path of a packaged chart.
-func archive(t *testing.T) string {
+// archive packages the chart in directory and returns the path of the archive.
+func archive(t *testing.T, directory string) string {
 	t.Helper()
-	path, err := Package(t.Context(), helmtest.Env(), PackageRequest{
-		Directory: helmtest.Chart(t, "app", nil),
-		Options:   PackageOptions{Destination: t.TempDir()},
-	})
+	path, err := Package(t.Context(), helmtest.Env(), PackageRequest{directory, PackageOptions{Destination: t.TempDir()}})
 	if err != nil {
 		t.Fatalf("package: %v", err)
 	}

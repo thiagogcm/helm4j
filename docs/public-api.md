@@ -123,11 +123,11 @@ Chart.oci("oci://registry.example.com/charts/web", o -> o
     .credentials(new Credentials("robot", token)));
 ```
 
-| Subject      | Behavior                                                                                                                                                      |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Version      | Without one, Helm takes the latest stable version. `includePreReleases()` also considers pre-releases, unless the version, tag, or digest already selects one |
-| Credentials  | Only the host of the chart gets them. Other hosts, such as the registries of its dependencies, use the login that `registries().login(...)` saved             |
-| Dependencies | `install`, `upgrade`, and `template` reject a chart that lacks a dependency it declares. The option `updateDependencies()` downloads the missing ones         |
+| Subject      | Behavior                                                                                                                                                                                              |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Version      | Without one, Helm takes the latest stable version. `includePreReleases()` also considers pre-releases, unless the version, tag, or digest already selects one. A digest wins over a tag               |
+| Credentials  | Only the repository or registry that you name gets them, even if the repository keeps its archives on another host. The registries of dependencies use the login that `registries().login(...)` saved |
+| Dependencies | `install`, `upgrade`, and `template` reject a chart that lacks a dependency it declares. The option `updateDependencies()` downloads the missing ones                                                 |
 
 > [!WARNING]
 > `passCredentialsToAllHosts()` sends the credentials to every host that the chart names. Use it only for charts that you trust.

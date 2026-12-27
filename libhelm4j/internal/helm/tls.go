@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"time"
 
 	"helm.sh/helm/v4/pkg/registry"
 )
@@ -58,5 +59,6 @@ func (t TLS) transport(debug bool) (http.RoundTripper, error) {
 		return nil, fmt.Errorf("cannot apply TLS settings to registry transport %T", base)
 	}
 	httpTransport.TLSClientConfig = tlsConfig
+	httpTransport.IdleConnTimeout = time.Second // Each operation has a transport of its own.
 	return transport, nil
 }
