@@ -8,24 +8,18 @@ import java.util.HashMap;
 import dev.nthings.helm4j.chart.Chart;
 
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@DisplayName("Chart values (requires libhelm4j.so)")
+@DisplayName("Chart values")
 class ChartValuesTest {
 
   @TempDir Path chart;
 
   private final HelmClient helm = HelmClient.create();
-
-  @BeforeAll
-  static void requireNativeLibrary() {
-    NativeLibraryAssumption.assumeAvailable();
-  }
 
   @Test
   void nullRemovesDefaultValue() throws IOException {

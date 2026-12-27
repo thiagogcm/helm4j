@@ -30,7 +30,7 @@ The API covers:
 
 Helm4j is experimental and has not been thoroughly tested. Its API, behavior, and compatibility may change, so it should be evaluated carefully before production use.
 
-- Artifacts are not published and must currently be built from source.
-- The native library supports Linux only and requires Java 25+.
+- Artifacts are not published and must be built from source.
+- Helm4j requires Java 25 and Linux with glibc on x86-64 or arm64.
 - Compatibility currently targets Helm v4.
 - Chart creation and verification, repository indexing, and Helm plugins are not exposed.

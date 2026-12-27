@@ -18,7 +18,6 @@ import dev.nthings.helm4j.repository.Repository;
 import dev.nthings.helm4j.repository.RepositoryUpdate;
 
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Runs clients with different settings next to each other, against loopback servers. */
-@DisplayName("Client settings (requires libhelm4j.so)")
+@DisplayName("Client settings")
 class ClientSettingsTest {
 
   private static final Credentials CREDENTIALS = new Credentials("robot", "s3cret");
@@ -38,11 +37,6 @@ class ClientSettingsTest {
   @TempDir Path directory;
 
   private HttpServer server;
-
-  @BeforeAll
-  static void requireNativeLibrary() {
-    NativeLibraryAssumption.assumeAvailable();
-  }
 
   @BeforeEach
   void startServer() throws IOException {

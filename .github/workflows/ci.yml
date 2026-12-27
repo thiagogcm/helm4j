@@ -9,8 +9,17 @@ on:
 
 jobs:
   check:
-    name: Build, Test, Coverage
-    runs-on: ubuntu-latest
+    name: Build, Test, Coverage (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    # Each platform builds and tests its own native library.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            runner: ubuntu-24.04
+          - platform: linux-aarch64
+            runner: ubuntu-24.04-arm
     permissions:
       contents: read
 
@@ -46,15 +55,21 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: test-results
+          name: test-results-${{ matrix.platform }}
           path: "**/build/test-results/test/"
 
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-report
+          name: coverage-report-${{ matrix.platform }}
           path: "**/build/reports/jacoco/test/html/"
+
+      - name: Upload the native library
+        uses: actions/upload-artifact@v7
+        with:
+          name: helm4j-natives-${{ matrix.platform }}
+          path: helm4j-natives/build/libs/
 
   cluster:
     name: Cluster tests

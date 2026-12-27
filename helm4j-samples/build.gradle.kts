@@ -15,6 +15,7 @@ java {
 
 dependencies {
     implementation(project(":helm4j"))
+    implementation(project(":helm4j-natives"))
     implementation(libs.slf4j.api)
 
     // The logging backend of the samples. Helm4J itself logs through System.Logger.
@@ -32,9 +33,6 @@ application {
 val helloChart = layout.projectDirectory.dir("src/main/resources/charts/hello-world")
 
 tasks.named<JavaExec>("run") {
-    // NativeLibrary resolves libhelm4j.so relative to the working directory; the
-    // repo-root layout (libhelm4j/libhelm4j.so) is the development default.
-    workingDir = rootProject.projectDir
     systemProperty("helm4j.samples.chart", helloChart.asFile.absolutePath)
 }
 
@@ -104,7 +102,7 @@ val jlink = tasks.register<Exec>("jlink") {
 
 // Invokes bin/java directly rather than bin/hello-helm because the jlink launcher
 // splices "$@" after `-m`, turning any args into program arguments instead of JVM
-// options — so passing `-Dprop=value` to the launcher does not set a system property.
+// options. Therefore, passing `-Dprop=value` to the launcher does not set a system property.
 val runJlink = tasks.register<Exec>("runJlink") {
     group = "application"
     description = "Runs the jlink-produced image against the bundled chart."
@@ -112,13 +110,11 @@ val runJlink = tasks.register<Exec>("runJlink") {
 
     val javaFile = jlinkImageDir.map { it.file("bin/java").asFile }
     inputs.file(javaFile)
-    workingDir = rootProject.projectDir
 
     doFirst {
         executable = javaFile.get().absolutePath
         args(
             "-Dhelm4j.samples.chart=${helloChart.asFile.absolutePath}",
-            "-Dhelm4j.library.path=${rootProject.projectDir}/libhelm4j",
             "-m",
             "dev.nthings.helm4j.samples/dev.nthings.helm4j.samples.SamplesApp",
         )
@@ -137,12 +133,8 @@ graalvmNative {
             imageName = "hello-helm"
             sharedLibrary = false
             verbose = false
-            // The Substrate launcher honours -Dprop=value; pipe the chart path and
-            // libhelm4j.so location through the same system properties used on HotSpot.
-            runtimeArgs.addAll(
-                "-Dhelm4j.samples.chart=${helloChart.asFile.absolutePath}",
-                "-Dhelm4j.library.path=${rootProject.projectDir}/libhelm4j",
-            )
+            // The executable accepts system properties like the java command.
+            runtimeArgs.add("-Dhelm4j.samples.chart=${helloChart.asFile.absolutePath}")
             buildArgs.addAll(
                 // FFM downcall handles are restricted-access. native-image flattens
                 // the modular layout to a single classpath, so ALL-UNNAMED is what
@@ -154,7 +146,7 @@ graalvmNative {
         }
     }
 
-    // Helm4J carries the metadata for its own foreign calls and JSON payloads.
+    // Helm4J carries the metadata for its own foreign calls, JSON payloads, and native library.
     // The reachability-metadata repository covers the third-party libraries.
     metadataRepository {
         enabled = true

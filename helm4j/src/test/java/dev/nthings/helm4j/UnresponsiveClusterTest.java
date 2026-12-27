@@ -8,7 +8,6 @@ import java.util.ArrayList;
 
 import dev.nthings.helm4j.HelmException.Reason;
 
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -16,13 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@DisplayName("Clusters that do not answer (requires libhelm4j.so)")
+@DisplayName("Clusters that do not answer")
 class UnresponsiveClusterTest {
-
-  @BeforeAll
-  static void requireNativeLibrary() {
-    NativeLibraryAssumption.assumeAvailable();
-  }
 
   @Test
   void waitingOperationsLeaveOtherVirtualThreadsRunning() throws Exception {

@@ -15,7 +15,6 @@ import dev.nthings.helm4j.chart.Chart;
 import dev.nthings.helm4j.chart.RepositoryChartOptions;
 
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -28,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Resolves chart versions through the real libhelm4j library, against a loopback repository whose
  * newest version is a pre-release.
  */
-@DisplayName("Chart version resolution (requires libhelm4j.so)")
+@DisplayName("Chart version resolution")
 class ChartVersionResolutionTest {
 
   private static final String STABLE = "1.0.0";
@@ -39,11 +38,6 @@ class ChartVersionResolutionTest {
   private final HelmClient helm = HelmClient.create();
 
   private HttpServer server;
-
-  @BeforeAll
-  static void requireNativeLibrary() {
-    NativeLibraryAssumption.assumeAvailable();
-  }
 
   @BeforeEach
   void serveRepository() throws IOException {
