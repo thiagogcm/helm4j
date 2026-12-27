@@ -35,25 +35,15 @@ type DependencyRequest struct {
 // UpdateDependencies downloads the latest dependencies that a chart allows, and
 // writes its lock file.
 func UpdateDependencies(_ context.Context, env *helm.Env, request DependencyRequest) ([]Dependency, error) {
-	if err := updateDependencies(env, request.Directory, request.Options); err != nil {
+	if err := env.UpdateDependencies(request.Directory, request.Options); err != nil {
 		return nil, err
 	}
 	return readDependencies(request.Directory)
 }
 
-func updateDependencies(env *helm.Env, directory string, options helm.DependencyOptions) error {
-	if err := env.ConnectRegistry(helm.RegistryOptions{TLS: options.TLS}); err != nil {
-		return err
-	}
-	return env.UpdateDependencies(directory, options)
-}
-
 // BuildDependencies downloads the dependencies that the lock file of a chart
 // names. Without a lock file, it is like [UpdateDependencies].
 func BuildDependencies(_ context.Context, env *helm.Env, request DependencyRequest) ([]Dependency, error) {
-	if err := env.ConnectRegistry(helm.RegistryOptions{TLS: request.Options.TLS}); err != nil {
-		return nil, err
-	}
 	if err := env.BuildDependencies(request.Directory, request.Options); err != nil {
 		return nil, err
 	}
