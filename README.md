@@ -6,8 +6,8 @@ Helm4j is an experimental Java 25 API for Helm v4. It uses typed requests and re
 
 - Release, chart, repository, registry, and version operations are implemented end to end.
 - Helm is pinned to `helm.sh/helm/v4 v4.3.3`.
-- The native library currently targets Linux and is built from source.
-- Artifacts are not published. The project version is `1.0-SNAPSHOT`.
+- The native library supports [Linux on x86-64 and arm64](docs/architecture.md#native-library).
+- Artifacts are not published, so build them from source. The project version is `1.0-SNAPSHOT`.
 
 See [feature parity](docs/feature-parity.md) for supported operations and known gaps.
 
@@ -22,7 +22,7 @@ Requirements:
 - Go 1.27 with cgo and a C toolchain
 - `just` 1.58 or newer
 
-Build the native library and the Java module:
+Build the native library for this machine and the Java modules:
 
 ```bash
 just build
@@ -44,17 +44,19 @@ Use `just --list` for focused tasks.
 
 ## Use the client
 
-Add the `helm4j` project as a dependency, as `helm4j-samples` does:
+Add the API and the native library as dependencies, as `helm4j-samples` does:
 
 ```kotlin
 implementation(project(":helm4j"))
+implementation(project(":helm4j-natives"))
 ```
 
-A modular application also requires the module:
+A modular application also requires both modules:
 
 ```java
 module my.application {
   requires dev.nthings.helm4j;
+  requires dev.nthings.helm4j.natives;
 }
 ```
 
@@ -85,9 +87,10 @@ Failures throw a `HelmException` with a [reason](docs/public-api.md#failures) th
 
 ## Run the samples
 
-Build first so `libhelm4j.so` exists, then run the offline examples:
+Build the native library, and then run the offline examples:
 
 ```bash
+just go-build
 ./gradlew :helm4j-samples:run --args=offline
 ```
 

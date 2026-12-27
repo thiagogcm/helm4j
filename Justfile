@@ -32,7 +32,7 @@ clean:
 
 # Run Java tests.
 [group('test')]
-test:
+test: go-build
     {{ gradle }} test
 
 # Run the Java tests that need a cluster, against a local kind cluster.
@@ -49,7 +49,7 @@ cluster-test cluster="helm4j": go-build
 
 # Run Java tests + JaCoCo coverage report.
 [group('test')]
-coverage:
+coverage: go-build
     {{ gradle }} test jacocoTestReport
     @echo "Coverage reports: helm4j/build/reports/jacoco/test/html/index.html"
 
@@ -63,7 +63,7 @@ alias ci := check
 
 # ── Go ────────────────────────────────────────────────────────────────────────
 
-# Build the Go c-shared library (libhelm4j.so).
+# Build the Go c-shared library (libhelm4j.so) for the platform of this machine.
 [group('go')]
 [working-directory('libhelm4j')]
 go-build:

@@ -1,6 +1,6 @@
 # Architecture
 
-Helm4J is one Java module on top of one native library. The Java module holds the public API and calls the library, and the library runs Helm's Go SDK inside the Java process.
+Helm4J is one Java module on top of one native library. The Java module holds the public API and calls the library. The library runs Helm's Go SDK inside the Java process.
 
 ```mermaid
 architecture-beta
@@ -24,6 +24,7 @@ architecture-beta
 | ---------------- | ---------------------------------------------------------------------------- |
 | `helm4j`         | The module `dev.nthings.helm4j`: the public API and the calls to the library |
 | `libhelm4j`      | The native library: three C functions and the operations on top of Helm v4   |
+| `helm4j-natives` | A JAR with the [native library](#native-library) for one platform            |
 | `helm4j-samples` | Runnable offline, network, and cluster examples                              |
 
 The Java module exports four packages:
@@ -97,16 +98,27 @@ Each side rejects a member that the other one does not know, so a name that diff
 
 Helm4J logs through the `System.Logger` named `dev.nthings.helm4j`, which needs no dependency. The JDK sends it to `java.util.logging`, unless the application adds a bridge such as `slf4j-jdk-platform-logging` or `log4j-jpl`. The log lines of Helm arrive in the same logger, and those below a warning only when its level is `DEBUG`.
 
-## Native library lookup
+## Native library
 
-Creating the first client loads `libhelm4j.so`. Helm4J searches for it in this order:
+The JAR of `helm4j-natives` contains `libhelm4j.so` for one platform, and its classifier names that platform:
 
-1. `-Dhelm4j.library.path=<file-or-directory>`;
-2. `libhelm4j/libhelm4j.so` under the working directory;
-3. each `java.library.path` entry;
-4. the platform loader path, such as `LD_LIBRARY_PATH`.
+| Platform     | Classifier      |
+| ------------ | --------------- |
+| Linux x86-64 | `linux-x86_64`  |
+| Linux arm64  | `linux-aarch64` |
 
-The library stays loaded until the process ends, because the Go runtime inside it cannot be unloaded. The current build targets Linux.
+The library needs glibc 2.34 or newer, which Debian 12, Ubuntu 22.04, and RHEL 9 have. Alpine Linux is not supported, because [its C library cannot load a Go library at run time](https://github.com/golang/go/issues/54805).
+
+Creating the first client loads the library, which stays loaded until the process ends, because the Go runtime inside it cannot be unloaded. The system loads a library only from a file, so Helm4J copies it from the JAR to the temporary directory of Java and deletes the file after loading it. This takes about 0.3 seconds.
+
+Two system properties change this:
+
+| Property              | Use it                                                                                       |
+| --------------------- | -------------------------------------------------------------------------------------------- |
+| `helm4j.library.path` | To load your own file instead of the one in the JAR, for example to skip the copy            |
+| `java.io.tmpdir`      | When the process cannot write to `/tmp`, or the system does not allow executable files there |
+
+If the library is missing or does not load, `HelmClient.create` throws a `HelmException` with the reason `RUNTIME_UNAVAILABLE`.
 
 ## GraalVM native image
 
@@ -116,10 +128,13 @@ The `helm4j` JAR carries its own [reachability metadata](https://www.graalvm.org
 | ------------ | -------------------------------------------------------------------- | ------------------------------------------------ |
 | `foreign`    | The signatures of the three C functions                              | The C interface changes                          |
 | `reflection` | The fields of options classes and the constructors of result records | One of these types is added, renamed, or removed |
+| `resources`  | The native library                                                   | Its path in the JAR changes                      |
 
 Update the file in the same change. A missing entry works on the JVM and fails only inside a native image.
 
-A native image flattens modules onto the class path. Applications must therefore build it with `--enable-native-access=ALL-UNNAMED`. The image loads `libhelm4j.so` at run time through the same [lookup order](#native-library-lookup) as the JVM.
+A native image flattens modules onto the class path. Applications must therefore build it with `--enable-native-access=ALL-UNNAMED`.
+
+With `helm4j-natives` on the class path, the image contains the library and needs no other file. For a smaller image, leave `helm4j-natives` out and name the library with `helm4j.library.path` at run time.
 
 ## Client settings
 
@@ -135,7 +150,7 @@ For a client with a `cluster` setting, `libhelm4j` creates the Kubernetes client
 | Recipe              | Scope                                                                   | Needs                                 |
 | ------------------- | ----------------------------------------------------------------------- | ------------------------------------- |
 | `just go-test`      | Go operations against an API server that only stores releases           | Go                                    |
-| `just test`         | The Java API through the native library, without a cluster              | A built `libhelm4j.so`                |
+| `just test`         | The Java API through the native library, without a cluster              | Go                                    |
 | `just cluster-test` | The Java API on a kind cluster, checked with `kubectl` and the Helm CLI | A kind cluster, `kubectl`, and `helm` |
 
-`just cluster-test <name>` takes the kubeconfig from kind, so the tests cannot reach any other cluster. The name defaults to `helm4j`, the cluster of `just dev-env`. CI runs all three.
+`just cluster-test <name>` takes the kubeconfig from kind, so the tests cannot reach any other cluster. The name defaults to `helm4j`, the cluster of `just dev-env`. CI runs all three, and the first two on both platforms.

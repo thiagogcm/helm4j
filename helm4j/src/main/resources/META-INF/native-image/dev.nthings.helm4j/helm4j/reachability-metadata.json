@@ -221,6 +221,12 @@
       "allDeclaredConstructors": true
     }
   ],
+  "resources": [
+    {
+      "condition": { "typeReached": "dev.nthings.helm4j.internal.NativeLibrary" },
+      "glob": "META-INF/helm4j/*/libhelm4j.so"
+    }
+  ],
   "foreign": {
     "downcalls": [
       {

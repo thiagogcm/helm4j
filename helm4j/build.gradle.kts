@@ -25,6 +25,9 @@ testing {
     suites {
         withType<JvmTestSuite>().configureEach {
             useJUnitJupiter(libs.versions.junit)
+            dependencies {
+                runtimeOnly(project(":helm4j-natives"))
+            }
         }
 
         // Needs a cluster and the Helm CLI, so `check` leaves it out. Run it with `just cluster-test`.
@@ -44,7 +47,6 @@ testing {
 tasks.withType<Test>().configureEach {
     // The tests run on the class path.
     jvmArgs("--enable-native-access=ALL-UNNAMED")
-    workingDir = rootProject.projectDir
 
     // Keep the tests away from the developer's Helm configuration and cluster.
     val helmHome = temporaryDir.resolve("helm")

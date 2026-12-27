@@ -12,7 +12,6 @@ import dev.nthings.helm4j.chart.ChartMetadata;
 import dev.nthings.helm4j.chart.LintMessage;
 import dev.nthings.helm4j.release.DryRunMode;
 
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Smoke test that loads the real libhelm4j library and exercises the FFM bridge end to end with
  * operations that need neither network nor cluster.
  */
-@DisplayName("Native runtime smoke test (requires libhelm4j.so)")
+@DisplayName("Native runtime smoke test")
 class NativeRuntimeSmokeTest {
 
   @TempDir Path directory;
@@ -35,11 +34,6 @@ class NativeRuntimeSmokeTest {
   private final HelmClient helm = HelmClient.create();
 
   private Path chart;
-
-  @BeforeAll
-  static void requireNativeLibrary() {
-    NativeLibraryAssumption.assumeAvailable();
-  }
 
   @BeforeEach
   void writeChart() throws IOException {
