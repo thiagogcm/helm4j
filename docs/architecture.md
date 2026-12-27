@@ -96,7 +96,7 @@ Each side rejects a member that the other one does not know, so a name that diff
 
 ## Logging
 
-Helm4J logs through the `System.Logger` named `dev.nthings.helm4j`, which needs no dependency. The JDK sends it to `java.util.logging`, unless the application adds a bridge such as `slf4j-jdk-platform-logging` or `log4j-jpl`. The log lines of Helm arrive in the same logger, and those below a warning only when its level is `DEBUG`.
+Helm4J logs through the `System.Logger` named `dev.nthings.helm4j`, which needs no dependency. The JDK sends it to `java.util.logging`, unless the application adds a bridge such as `slf4j-jdk-platform-logging` or `log4j-jpl`. The log lines of Helm and the warnings of the Kubernetes API server arrive in the same logger, and lines below a warning only when its level is `DEBUG`.
 
 ## Native library
 
