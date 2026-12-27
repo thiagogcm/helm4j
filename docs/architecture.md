@@ -141,7 +141,7 @@ With `helm4j-natives` on the class path, the image contains the library and need
 `libhelm4j` keeps no client. Java sends the [client settings](public-api.md#client-settings) with every operation, next to the options of the request, and Go builds a new Helm environment from them. Two things outlive an operation:
 
 - the files that `HelmFiles` or the environment names; and
-- one connection pool for each SQL connection string and namespace, because Helm cannot close the pool that it opens.
+- one connection pool for each SQL connection string, because Helm cannot close the pool that it opens.
 
 For a client with a `cluster` setting, `libhelm4j` creates the Kubernetes clients itself instead of through Helm's settings, which always mix in environment variables. It keeps the API discovery of such a cluster in memory for one operation.
 
