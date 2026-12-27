@@ -124,7 +124,7 @@ func (e *Env) loadCompleteChart(c Chart, update bool) (chart.Charter, error) {
 		return nil, fmt.Errorf("missing chart dependencies: %w; update them, or set the option updateDependencies", missing)
 	}
 
-	if err := e.UpdateDependencies(path, c.Options.Keyring); err != nil {
+	if err := e.UpdateDependencies(path, DependencyOptions{}); err != nil {
 		return nil, err
 	}
 	loaded, err = loader.Load(path)

@@ -1,26 +1,31 @@
 package dev.nthings.helm4j.internal;
 
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 
+import dev.nthings.helm4j.Credentials;
+import dev.nthings.helm4j.TlsOptions;
 import dev.nthings.helm4j.repository.Registries;
-import dev.nthings.helm4j.repository.RegistryLogin;
-import dev.nthings.helm4j.repository.RegistryLogout;
-import dev.nthings.helm4j.repository.RegistryResult;
 
 /** Logs in to and out of OCI registries. */
 record NativeRegistries(HelmCalls calls) implements Registries {
 
   @Override
-  public RegistryResult login(RegistryLogin request) {
-    var hostname = Objects.requireNonNull(request.hostname(), "hostname");
-    calls.call("registry.login", NativeOptions.registryLogin(request), Void.class);
-    return new RegistryResult(hostname, "ok");
+  public void login(String host, Credentials credentials, Consumer<? super TlsOptions> tls) {
+    var request =
+        Map.of(
+            "host",
+            ModelSupport.requireNonBlank(host, "host"),
+            "credentials",
+            Objects.requireNonNull(credentials, "credentials"),
+            "options",
+            ModelSupport.configure(new TlsOptions(), tls));
+    calls.run("registry.login", request);
   }
 
   @Override
-  public RegistryResult logout(RegistryLogout request) {
-    var hostname = Objects.requireNonNull(request.hostname(), "hostname");
-    calls.call("registry.logout", NativeOptions.registryLogout(request), Void.class);
-    return new RegistryResult(hostname, "ok");
+  public void logout(String host) {
+    calls.run("registry.logout", Map.of("host", ModelSupport.requireNonBlank(host, "host")));
   }
 }

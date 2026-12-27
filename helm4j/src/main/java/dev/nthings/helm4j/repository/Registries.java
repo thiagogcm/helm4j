@@ -2,22 +2,29 @@ package dev.nthings.helm4j.repository;
 
 import java.util.function.Consumer;
 
-/** OCI registry namespace: login/logout against an OCI registry. */
+import dev.nthings.helm4j.Credentials;
+import dev.nthings.helm4j.HelmException;
+import dev.nthings.helm4j.TlsOptions;
+
+/**
+ * The logins to OCI registries that Helm keeps.
+ *
+ * <p>Every operation throws {@link HelmException} if it fails.
+ */
 public interface Registries {
 
-  default RegistryResult login(Consumer<RegistryLogin.Builder> spec) {
-    var request = RegistryLogin.builder();
-    spec.accept(request);
-    return login(request.build());
+  /** Checks credentials for a registry and saves them. */
+  default void login(String host, Credentials credentials) {
+    login(host, credentials, tls -> {});
   }
 
-  RegistryResult login(RegistryLogin request);
+  /**
+   * Checks credentials for a registry and saves them.
+   *
+   * @param host the registry, such as {@code registry.example.com:5000}
+   */
+  void login(String host, Credentials credentials, Consumer<? super TlsOptions> tls);
 
-  default RegistryResult logout(Consumer<RegistryLogout.Builder> spec) {
-    var request = RegistryLogout.builder();
-    spec.accept(request);
-    return logout(request.build());
-  }
-
-  RegistryResult logout(RegistryLogout request);
+  /** Deletes the credentials for a registry. */
+  void logout(String host);
 }

@@ -3,18 +3,12 @@ package dev.nthings.helm4j.samples;
 import java.util.Map;
 
 import dev.nthings.helm4j.chart.Chart;
-import dev.nthings.helm4j.chart.ShowMode;
-import dev.nthings.helm4j.chart.Values;
 import dev.nthings.helm4j.samples.support.SampleOutput;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Offline chart operations: inspect metadata / values / readme, lint, render templates, package, and
- * resolve dependencies. None of these need a cluster, so this sample is part of the {@code offline}
- * group.
- */
+/** Inspects, lints, renders, and packages a chart, and lists its dependencies. Runs offline. */
 public final class ChartSample implements Sample {
 
   private static final Logger log = LoggerFactory.getLogger(ChartSample.class);
@@ -26,7 +20,7 @@ public final class ChartSample implements Sample {
 
   @Override
   public String title() {
-    return "charts: show, lint, template, package, dependency (offline)";
+    return "charts: inspect, lint, template, package, dependencies (offline)";
   }
 
   @Override
@@ -37,53 +31,44 @@ public final class ChartSample implements Sample {
   @Override
   public void run(SampleContext context) {
     var charts = context.helm().charts();
-    var chartPath = context.chartPath();
-    var local = Chart.local(chartPath);
+    var directory = context.chartPath();
+    var chart = Chart.local(directory);
 
-    log.info("Showing chart metadata, values and readme for {}", chartPath);
-    var chartSection = charts.show(ShowMode.CHART, local, b -> {});
-    SampleOutput.println(
-        SampleOutput.indent(
-            SampleOutput.firstNonEmpty(chartSection.metadataYaml(), chartSection.rawOutput())));
-    var valuesSection = charts.show(ShowMode.VALUES, local, b -> {});
-    SampleOutput.println(
-        SampleOutput.indent(
-            SampleOutput.firstNonEmpty(valuesSection.valuesYaml(), valuesSection.rawOutput())));
-    var readmeSection = charts.show(ShowMode.README, local, b -> {});
-    SampleOutput.println(
-        SampleOutput.indent(
-            SampleOutput.firstNonEmpty(readmeSection.readmeText(), readmeSection.rawOutput())));
-
-    log.info("Linting chart (strict)");
-    var lint = charts.lint(b -> b.chartPath(chartPath).strict(true));
+    log.info("Inspecting the chart in {}", directory);
+    var details = charts.inspect(chart);
+    var metadata = details.metadata();
     SampleOutput.printf(
-        "  passed=%s total=%d tested=%d failed=%d messages=%d%n",
-        lint.passed(),
-        lint.totalCharts(),
-        lint.chartsTested(),
-        lint.chartsFailed(),
-        lint.messages().size());
+        "  %s %s (app %s): %s%n",
+        metadata.name(), metadata.version(), metadata.appVersion(), metadata.description());
+    SampleOutput.println(SampleOutput.indent(details.values()));
 
-    log.info("Rendering templates offline");
-    var template =
-        charts
-            .template(
-                b ->
-                    b.releaseName("render-only")
-                        .chart(local)
-                        .namespace(context.namespace())
-                        .values(Values.of(Map.of("message", "rendered offline"))));
-    SampleOutput.printf("  manifest bytes=%d%n", template.manifest().length());
+    log.info("Linting the chart");
+    var report = charts.lint(directory, o -> o.strict());
+    SampleOutput.printf("  passed=%s%n", report.passed());
+    report
+        .messages()
+        .forEach(message ->
+            SampleOutput.printf(
+                "  - %s %s: %s%n", message.severity(), message.path(), message.message()));
 
-    log.info("Packaging chart");
-    var pkgDir = context.newTempDirectory("helm4j-samples-pkg-");
-    var pkg = charts.packageChart(b -> b.chartPath(chartPath).destination(pkgDir));
-    SampleOutput.printf("  produced %s%n", pkg.path());
+    log.info("Rendering the chart");
+    var rendered =
+        charts.template(
+            "render-only",
+            chart,
+            o -> o.namespace(context.namespace()).values(Map.of("message", "rendered offline")));
+    SampleOutput.println(SampleOutput.indent(rendered.manifest()));
 
-    log.info("Resolving chart dependencies");
-    var dependency = charts.dependency(b -> b.chartPath(chartPath).skipRefresh(true));
-    SampleOutput.println(
-        SampleOutput.indent(
-            SampleOutput.firstNonEmpty(dependency.output(), "<no dependency output>")));
+    log.info("Packaging the chart");
+    var archives = context.newTempDirectory("helm4j-samples-");
+    var archive = charts.packageChart(directory, o -> o.destination(archives));
+    SampleOutput.printf("  created %s%n", archive);
+
+    log.info("Listing the dependencies of the chart");
+    var dependencies = charts.dependencies(directory);
+    SampleOutput.printf("  %d dependencies%n", dependencies.size());
+    dependencies.forEach(dependency ->
+        SampleOutput.printf(
+            "  - %s %s: %s%n", dependency.name(), dependency.version(), dependency.status()));
   }
 }

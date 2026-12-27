@@ -31,6 +31,13 @@ func Bind[Q, R any](run func(context.Context, *helm.Env, Q) (R, error)) Operatio
 	}
 }
 
+// BindAction is like [Bind] for a run without a result.
+func BindAction[Q any](run func(context.Context, *helm.Env, Q) error) Operation {
+	return Bind(func(ctx context.Context, env *helm.Env, request Q) (any, error) {
+		return nil, run(ctx, env, request)
+	})
+}
+
 // Server runs the operations of a table.
 type Server struct {
 	operations map[string]Operation

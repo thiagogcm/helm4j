@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/cli"
@@ -153,4 +154,12 @@ func (e *Env) openReleases(getter genericclioptions.RESTClientGetter, namespace 
 		e.Config.Releases = storage.Init(database)
 	}
 	return nil
+}
+
+// printer turns what Helm prints into log lines. Helm writes one line at a time.
+type printer struct{ log *slog.Logger }
+
+func (p printer) Write(text []byte) (int, error) {
+	p.log.Debug(strings.TrimSpace(string(text)))
+	return len(text), nil
 }

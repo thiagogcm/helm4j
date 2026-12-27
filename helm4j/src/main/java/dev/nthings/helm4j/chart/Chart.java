@@ -20,8 +20,6 @@ import dev.nthings.helm4j.internal.ModelSupport;
  */
 public final class Chart {
 
-  private static final String OCI_SCHEME = "oci://";
-
   private final String reference;
   private final ChartOptions<?> options;
 
@@ -81,11 +79,7 @@ public final class Chart {
   public static Chart oci(String reference, Consumer<? super OciChartOptions> configure) {
     var options = new OciChartOptions();
     configure.accept(options);
-    var checked = ModelSupport.requireNonBlank(reference, "reference");
-    if (!checked.startsWith(OCI_SCHEME)) {
-      throw new IllegalArgumentException("reference must start with " + OCI_SCHEME);
-    }
-    return new Chart(checked, options);
+    return new Chart(ModelSupport.requireOci(reference, "reference"), options);
   }
 
   /** The reference, as Helm accepts it. */

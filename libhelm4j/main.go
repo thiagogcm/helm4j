@@ -13,23 +13,15 @@ import (
 	"log/slog"
 	"unsafe"
 
-	"github.com/thiagogcm/libhelm4j/internal/dependency"
-	"github.com/thiagogcm/libhelm4j/internal/lint"
-	"github.com/thiagogcm/libhelm4j/internal/pkg"
-	"github.com/thiagogcm/libhelm4j/internal/pull"
-	"github.com/thiagogcm/libhelm4j/internal/push"
-	"github.com/thiagogcm/libhelm4j/internal/registry"
+	"github.com/thiagogcm/libhelm4j/internal/chart"
+	"github.com/thiagogcm/libhelm4j/internal/helm"
 	"github.com/thiagogcm/libhelm4j/internal/release"
-	"github.com/thiagogcm/libhelm4j/internal/repomgr"
+	"github.com/thiagogcm/libhelm4j/internal/repository"
 	"github.com/thiagogcm/libhelm4j/internal/rpc"
-	"github.com/thiagogcm/libhelm4j/internal/search"
-	"github.com/thiagogcm/libhelm4j/internal/show"
-	"github.com/thiagogcm/libhelm4j/internal/template"
-	"github.com/thiagogcm/libhelm4j/internal/version"
 )
 
 var server = rpc.NewServer(map[string]rpc.Operation{
-	"version": rpc.Bind(version.Run),
+	"version": rpc.Bind(helm.Version),
 
 	"release.computedValues": rpc.Bind(release.ComputedValues),
 	"release.get":            rpc.Bind(release.Get),
@@ -41,25 +33,24 @@ var server = rpc.NewServer(map[string]rpc.Operation{
 	"release.uninstall":      rpc.Bind(release.Uninstall),
 	"release.upgrade":        rpc.Bind(release.Upgrade),
 
-	"chart.buildDependencies":  rpc.Bind(dependency.Build),
-	"chart.listDependencies":   rpc.Bind(dependency.List),
-	"chart.lint":               rpc.Bind(lint.Run),
-	"chart.package":            rpc.Bind(pkg.Run),
-	"chart.pull":               rpc.Bind(pull.Run),
-	"chart.push":               rpc.Bind(push.Run),
-	"chart.searchHub":          rpc.Bind(search.Hub),
-	"chart.searchRepositories": rpc.Bind(search.Repositories),
-	"chart.show":               rpc.Bind(show.Run),
-	"chart.template":           rpc.Bind(template.Run),
-	"chart.updateDependencies": rpc.Bind(dependency.Update),
+	"chart.buildDependencies":  rpc.Bind(chart.BuildDependencies),
+	"chart.inspect":            rpc.Bind(chart.Inspect),
+	"chart.lint":               rpc.Bind(chart.Lint),
+	"chart.package":            rpc.Bind(chart.Package),
+	"chart.pull":               rpc.Bind(chart.Pull),
+	"chart.push":               rpc.Bind(chart.Push),
+	"chart.searchHub":          rpc.Bind(chart.SearchHub),
+	"chart.searchRepositories": rpc.Bind(chart.SearchRepositories),
+	"chart.template":           rpc.Bind(chart.Template),
+	"chart.updateDependencies": rpc.Bind(chart.UpdateDependencies),
 
-	"repository.add":    rpc.Bind(repomgr.Add),
-	"repository.list":   rpc.Bind(repomgr.List),
-	"repository.remove": rpc.Bind(repomgr.Remove),
-	"repository.update": rpc.Bind(repomgr.Update),
+	"repository.add":    rpc.BindAction(repository.Add),
+	"repository.list":   rpc.Bind(repository.List),
+	"repository.remove": rpc.BindAction(repository.Remove),
+	"repository.update": rpc.Bind(repository.Update),
 
-	"registry.login":  rpc.Bind(registry.Login),
-	"registry.logout": rpc.Bind(registry.Logout),
+	"registry.login":  rpc.BindAction(repository.Login),
+	"registry.logout": rpc.BindAction(repository.Logout),
 })
 
 // Libraries below Helm log outside of any call. Only their warnings are worth a

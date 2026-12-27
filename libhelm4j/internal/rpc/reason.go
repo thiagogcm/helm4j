@@ -3,10 +3,12 @@ package rpc
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 
 	"helm.sh/helm/v4/pkg/storage/driver"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"oras.land/oras-go/v2/registry/remote/errcode"
 )
 
 // Reason tells Java why an operation failed. The values are the names of its
@@ -30,6 +32,8 @@ var messages = map[string]Reason{
 	"cannot reuse a name that is still in use":                    ReleaseExists,
 	"another operation (install/upgrade/rollback) is in progress": OperationInProgress,
 	"kubernetes cluster unreachable":                              ClusterUnreachable,
+	" : 401 Unauthorized":                                         AccessDenied,
+	" : 403 Forbidden":                                            AccessDenied,
 }
 
 // reasonOf classifies the error of a call with context ctx.
@@ -44,6 +48,10 @@ func reasonOf(ctx context.Context, err error) Reason {
 	case errors.Is(err, driver.ErrReleaseExists):
 		// Another client stored the same revision first.
 		return OperationInProgress
+	}
+	if response, ok := errors.AsType[*errcode.ErrorResponse](err); ok &&
+		(response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden) {
+		return AccessDenied
 	}
 	for message, reason := range messages {
 		if strings.Contains(err.Error(), message) {

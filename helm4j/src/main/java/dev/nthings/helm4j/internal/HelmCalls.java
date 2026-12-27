@@ -51,6 +51,15 @@ final class HelmCalls {
   }
 
   /**
+   * Runs an operation that has no result.
+   *
+   * @throws HelmException if the operation fails
+   */
+  void run(String operation, Map<String, Object> request) {
+    call(operation, request, Void.class);
+  }
+
+  /**
    * Runs an operation and decodes its result, which may be {@code null}.
    *
    * @throws HelmException if the operation fails
@@ -130,7 +139,8 @@ final class HelmCalls {
       log.log(level, "{0}: {1}", operation, line.path("message").asString());
     }
     if (failure == null) {
-      return JSON.treeToValue(response.get("result"), type);
+      var result = response.get("result");
+      return result == null ? null : JSON.treeToValue(result, type);
     }
     throw new HelmException(
         Reason.valueOf(failure.get("reason").asString()),

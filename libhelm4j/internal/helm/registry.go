@@ -1,11 +1,11 @@
 package helm
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 
 	"helm.sh/helm/v4/pkg/registry"
 )
@@ -37,7 +37,8 @@ type RegistryOptions struct {
 	CredentialHost string
 	// PassCredentialsToAllHosts sends the credentials to every registry instead.
 	PassCredentialsToAllHosts bool
-	// Out receives the client's progress messages, such as a pushed digest.
+	// Out receives what the client prints, such as a pushed digest. The default is
+	// the log.
 	Out io.Writer
 }
 
@@ -68,18 +69,10 @@ func (e *Env) ConnectChartRegistry(chart Chart) error {
 }
 
 func (e *Env) buildRegistryClient(opts RegistryOptions) (*registry.Client, error) {
-	out := opts.Out
-	if out == nil {
-		out = io.Discard
-		if e.Settings.Debug {
-			out = os.Stderr
-		}
-	}
-
 	clientOpts := []registry.ClientOption{
 		registry.ClientOptDebug(e.Settings.Debug),
 		registry.ClientOptEnableCache(true),
-		registry.ClientOptWriter(out),
+		registry.ClientOptWriter(cmp.Or[io.Writer](opts.Out, printer{e.Log})),
 		registry.ClientOptCredentialsFile(e.Settings.RegistryConfig),
 	}
 

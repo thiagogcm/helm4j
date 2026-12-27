@@ -30,7 +30,10 @@ public final class HelmException extends RuntimeException {
     CANCELLED,
     /** The Kubernetes API server cannot be reached. */
     CLUSTER_UNREACHABLE,
-    /** The credentials for the cluster are missing or invalid, or lack a permission. */
+    /**
+     * The credentials for the cluster, a repository, or a registry are missing or invalid, or lack
+     * a permission.
+     */
     ACCESS_DENIED,
     /** The native library of Helm4j is missing or does not fit the platform. */
     RUNTIME_UNAVAILABLE,

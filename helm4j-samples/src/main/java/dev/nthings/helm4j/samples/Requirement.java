@@ -6,7 +6,7 @@ package dev.nthings.helm4j.samples;
  */
 public enum Requirement {
 
-  /** Runs fully offline — no outbound network, no Kubernetes cluster. */
+  /** Runs fully offline, without a network or a Kubernetes cluster. */
   OFFLINE,
 
   /** Needs outbound network access (e.g. to reach Helm chart repositories). */

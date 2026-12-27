@@ -32,12 +32,14 @@ record NativeReleases(HelmCalls calls, @Nullable String namespace) implements Re
 
   @Override
   public Release install(String name, Chart chart, Consumer<? super InstallOptions> options) {
-    return deploy("release.install", name, chart, configure(new InstallOptions(), options));
+    return deploy(
+        "release.install", name, chart, ModelSupport.configure(new InstallOptions(), options));
   }
 
   @Override
   public Release upgrade(String name, Chart chart, Consumer<? super UpgradeOptions> options) {
-    return deploy("release.upgrade", name, chart, configure(new UpgradeOptions(), options));
+    return deploy(
+        "release.upgrade", name, chart, ModelSupport.configure(new UpgradeOptions(), options));
   }
 
   private Release deploy(String operation, String name, Chart chart, Object options) {
@@ -48,45 +50,47 @@ record NativeReleases(HelmCalls calls, @Nullable String namespace) implements Re
 
   @Override
   public Release rollback(String name, Consumer<? super RollbackOptions> options) {
-    var request = request(name, configure(new RollbackOptions(), options));
+    var request = request(name, ModelSupport.configure(new RollbackOptions(), options));
     return calls.call("release.rollback", request, Release.class);
   }
 
   @Override
   public Optional<ReleaseSummary> uninstall(
       String name, Consumer<? super UninstallOptions> options) {
-    var request = request(name, configure(new UninstallOptions(), options));
+    var request = request(name, ModelSupport.configure(new UninstallOptions(), options));
     return Optional.ofNullable(calls.call("release.uninstall", request, ReleaseSummary.class));
   }
 
   @Override
   public Release get(String name, Consumer<? super GetOptions> options) {
     return calls.call(
-        "release.get", request(name, configure(new GetOptions(), options)), Release.class);
+        "release.get",
+        request(name, ModelSupport.configure(new GetOptions(), options)),
+        Release.class);
   }
 
   @Override
   public Map<String, @Nullable Object> computedValues(
       String name, Consumer<? super GetOptions> options) {
-    var request = request(name, configure(new GetOptions(), options));
+    var request = request(name, ModelSupport.configure(new GetOptions(), options));
     return calls.values("release.computedValues", request);
   }
 
   @Override
   public List<ReleaseSummary> history(String name, Consumer<? super HistoryOptions> options) {
-    var request = request(name, configure(new HistoryOptions(), options));
+    var request = request(name, ModelSupport.configure(new HistoryOptions(), options));
     return calls.list("release.history", request, ReleaseSummary.class);
   }
 
   @Override
   public List<ReleaseSummary> list(Consumer<? super ListOptions> options) {
-    var request = request(configure(new ListOptions(), options));
+    var request = request(ModelSupport.configure(new ListOptions(), options));
     return calls.list("release.list", request, ReleaseSummary.class);
   }
 
   @Override
   public List<TestRun> test(String name, Consumer<? super TestOptions> options) {
-    var request = request(name, configure(new TestOptions(), options));
+    var request = request(name, ModelSupport.configure(new TestOptions(), options));
     return calls.list("release.test", request, TestRun.class);
   }
 
@@ -103,10 +107,5 @@ record NativeReleases(HelmCalls calls, @Nullable String namespace) implements Re
     }
     request.put("options", options);
     return request;
-  }
-
-  private static <T> T configure(T options, Consumer<? super T> configure) {
-    configure.accept(options);
-    return options;
   }
 }

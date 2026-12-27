@@ -1,171 +1,142 @@
 package dev.nthings.helm4j.internal;
 
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 
-import dev.nthings.helm4j.ListResult;
 import dev.nthings.helm4j.chart.Chart;
+import dev.nthings.helm4j.chart.ChartDependency;
+import dev.nthings.helm4j.chart.ChartDetails;
+import dev.nthings.helm4j.chart.ChartSummary;
 import dev.nthings.helm4j.chart.Charts;
-import dev.nthings.helm4j.chart.DependencyRequest;
-import dev.nthings.helm4j.chart.DependencyResult;
-import dev.nthings.helm4j.chart.HubChartSummary;
-import dev.nthings.helm4j.chart.LintMessage;
-import dev.nthings.helm4j.chart.LintRequest;
-import dev.nthings.helm4j.chart.LintResult;
-import dev.nthings.helm4j.chart.LintSeverity;
-import dev.nthings.helm4j.chart.PackageChartRequest;
-import dev.nthings.helm4j.chart.PackageChartResult;
-import dev.nthings.helm4j.chart.PullRequest;
-import dev.nthings.helm4j.chart.PullResult;
-import dev.nthings.helm4j.chart.PushRequest;
-import dev.nthings.helm4j.chart.PushResult;
-import dev.nthings.helm4j.chart.RepoChartSummary;
-import dev.nthings.helm4j.chart.SearchCharts;
-import dev.nthings.helm4j.chart.SearchHub;
-import dev.nthings.helm4j.chart.ShowMode;
-import dev.nthings.helm4j.chart.ShowRequest;
-import dev.nthings.helm4j.chart.ShowResult;
-import dev.nthings.helm4j.chart.TemplateRequest;
-import dev.nthings.helm4j.chart.TemplateResult;
-import dev.nthings.helm4j.release.Release;
+import dev.nthings.helm4j.chart.DependencyOptions;
+import dev.nthings.helm4j.chart.HubSearchOptions;
+import dev.nthings.helm4j.chart.LintOptions;
+import dev.nthings.helm4j.chart.LintReport;
+import dev.nthings.helm4j.chart.PackageOptions;
+import dev.nthings.helm4j.chart.PullOptions;
+import dev.nthings.helm4j.chart.PushOptions;
+import dev.nthings.helm4j.chart.PushedChart;
+import dev.nthings.helm4j.chart.RenderedChart;
+import dev.nthings.helm4j.chart.RepositorySearchOptions;
+import dev.nthings.helm4j.chart.TemplateOptions;
 
-import org.jspecify.annotations.Nullable;
-
-/** Finds, downloads, builds, and renders charts. */
+/** Finds, reads, checks, renders, and transfers charts. */
 record NativeCharts(HelmCalls calls) implements Charts {
 
   @Override
-  public ListResult<RepoChartSummary> searchRepository(SearchCharts request) {
-    var response =
-        calls.call(
-            "chart.searchRepositories", NativeOptions.searchRepo(request), SearchPayload.class);
-    return ListResult.of(
-        response.results().stream()
-            .map(entry ->
-                new RepoChartSummary(
-                    entry.name(),
-                    entry.version(),
-                    entry.appVersion(),
-                    entry.description(),
-                    entry.score(),
-                    entry.repositoryName(),
-                    entry.repositoryUrl()))
-            .toList());
+  public ChartDetails inspect(Chart chart) {
+    return calls.call(
+        "chart.inspect",
+        Map.of("chart", Objects.requireNonNull(chart, "chart")),
+        ChartDetails.class);
   }
 
   @Override
-  public ListResult<HubChartSummary> searchHub(SearchHub request) {
-    var response =
-        calls.call("chart.searchHub", NativeOptions.searchHub(request), SearchPayload.class);
-    return ListResult.of(
-        response.results().stream()
-            .map(entry ->
-                new HubChartSummary(
-                    entry.name(),
-                    entry.version(),
-                    entry.appVersion(),
-                    entry.description(),
-                    entry.score(),
-                    entry.url(),
-                    entry.repositoryName(),
-                    entry.repositoryUrl()))
-            .toList());
+  public RenderedChart template(
+      String releaseName, Chart chart, Consumer<? super TemplateOptions> options) {
+    var request =
+        Map.of(
+            "name",
+            ModelSupport.requireNonBlank(releaseName, "releaseName"),
+            "chart",
+            Objects.requireNonNull(chart, "chart"),
+            "options",
+            ModelSupport.configure(new TemplateOptions(), options));
+    return calls.call("chart.template", request, RenderedChart.class);
   }
 
   @Override
-  public PullResult pull(PullRequest request) {
-    var response = calls.call("chart.pull", NativeOptions.pull(request), OutputPayload.class);
-    return new PullResult(response.output());
+  public LintReport lint(Path chart, Consumer<? super LintOptions> options) {
+    var request =
+        Map.of(
+            "path",
+            ModelSupport.absolute(chart, "chart"),
+            "options",
+            ModelSupport.configure(new LintOptions(), options));
+    return calls.call("chart.lint", request, LintReport.class);
   }
 
   @Override
-  public PushResult push(PushRequest request) {
-    Objects.requireNonNull(request.chartReference(), "chartReference");
-    Objects.requireNonNull(request.remote(), "remote");
-    var response = calls.call("chart.push", NativeOptions.push(request), OutputPayload.class);
-    return new PushResult(response.output());
+  public Path packageChart(Path directory, Consumer<? super PackageOptions> options) {
+    var request =
+        Map.of(
+            "directory",
+            ModelSupport.absolute(directory, "directory"),
+            "options",
+            ModelSupport.configure(new PackageOptions(), options));
+    return Path.of(calls.call("chart.package", request, String.class));
   }
 
   @Override
-  public PackageChartResult packageChart(PackageChartRequest request) {
-    Objects.requireNonNull(request.chartPath(), "chartPath");
-    var response =
-        calls.call("chart.package", NativeOptions.packageChart(request), PackagePayload.class);
-    return new PackageChartResult(response.path());
+  public Path pull(Chart chart, Path directory, Consumer<? super PullOptions> options) {
+    var request =
+        Map.of(
+            "chart",
+            Objects.requireNonNull(chart, "chart"),
+            "directory",
+            ModelSupport.absolute(directory, "directory"),
+            "options",
+            ModelSupport.configure(new PullOptions(), options));
+    return Path.of(calls.call("chart.pull", request, String.class));
   }
 
   @Override
-  public DependencyResult dependency(DependencyRequest request) {
-    Objects.requireNonNull(request.chartPath(), "chartPath");
-    var response =
-        calls.call(
-            "chart.listDependencies", NativeOptions.dependency(request), OutputPayload.class);
-    return new DependencyResult(response.output());
+  public PushedChart push(Path archive, String registry, Consumer<? super PushOptions> options) {
+    var request =
+        Map.of(
+            "archive",
+            ModelSupport.absolute(archive, "archive"),
+            "registry",
+            ModelSupport.requireOci(registry, "registry"),
+            "options",
+            ModelSupport.configure(new PushOptions(), options));
+    return calls.call("chart.push", request, PushedChart.class);
   }
 
   @Override
-  public ShowResult show(ShowMode mode, Chart chart, ShowRequest request) {
-    var response =
-        calls.call("chart.show", NativeOptions.show(mode, chart, request), ShowPayload.class);
-    var sections = response.sections();
-    return new ShowResult(
-        mode,
-        chart.toString(),
-        response.chartPath(),
-        sections.chart(),
-        sections.values(),
-        sections.readme(),
-        sections.crds(),
-        response.cliOutput());
+  public List<ChartDependency> updateDependencies(
+      Path directory, Consumer<? super DependencyOptions> options) {
+    return dependencies("chart.updateDependencies", directory, options);
   }
 
   @Override
-  public TemplateResult template(TemplateRequest request) {
-    var response =
-        calls.call("chart.template", NativeOptions.template(request), TemplatePayload.class);
-    return new TemplateResult(response.release(), response.manifest());
+  public List<ChartDependency> buildDependencies(
+      Path directory, Consumer<? super DependencyOptions> options) {
+    return dependencies("chart.buildDependencies", directory, options);
+  }
+
+  private List<ChartDependency> dependencies(
+      String operation, Path directory, Consumer<? super DependencyOptions> options) {
+    var request =
+        Map.of(
+            "directory",
+            ModelSupport.absolute(directory, "directory"),
+            "options",
+            ModelSupport.configure(new DependencyOptions(), options));
+    return calls.list(operation, request, ChartDependency.class);
   }
 
   @Override
-  public LintResult lint(LintRequest request) {
-    var response = calls.call("chart.lint", NativeOptions.lint(request), LintPayload.class);
-    var messages =
-        response.messages().stream()
-            .map(message ->
-                new LintMessage(LintSeverity.fromWireValue(message.severity()), message.message()))
-            .toList();
-    return new LintResult(
-        messages, response.totalCharts(), response.chartsTested(), response.chartsFailed());
+  public List<ChartSummary> searchRepositories(
+      String keyword, Consumer<? super RepositorySearchOptions> options) {
+    return search(
+        "chart.searchRepositories",
+        keyword,
+        ModelSupport.configure(new RepositorySearchOptions(), options));
   }
 
-  private record SearchPayload(List<SearchResultPayload> results) {}
+  @Override
+  public List<ChartSummary> searchHub(String keyword, Consumer<? super HubSearchOptions> options) {
+    return search(
+        "chart.searchHub", keyword, ModelSupport.configure(new HubSearchOptions(), options));
+  }
 
-  private record SearchResultPayload(
-      String name,
-      String version,
-      String appVersion,
-      String description,
-      int score,
-      String url,
-      String repositoryName,
-      String repositoryUrl) {}
-
-  private record ShowPayload(String chartPath, ShowSectionsPayload sections, String cliOutput) {}
-
-  private record ShowSectionsPayload(
-      @Nullable String chart,
-      @Nullable String values,
-      @Nullable String readme,
-      List<String> crds) {}
-
-  private record TemplatePayload(Release release, String manifest) {}
-
-  private record LintPayload(
-      List<LintMessagePayload> messages, int totalCharts, int chartsTested, int chartsFailed) {}
-
-  private record LintMessagePayload(String severity, String message) {}
-
-  private record OutputPayload(String output) {}
-
-  private record PackagePayload(String path) {}
+  private List<ChartSummary> search(String operation, String keyword, Object options) {
+    var request =
+        Map.of("keyword", Objects.requireNonNull(keyword, "keyword").strip(), "options", options);
+    return calls.list(operation, request, ChartSummary.class);
+  }
 }

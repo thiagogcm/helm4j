@@ -27,4 +27,6 @@ module dev.nthings.helm4j {
       tools.jackson.databind;
   opens dev.nthings.helm4j.release to
       tools.jackson.databind;
+  opens dev.nthings.helm4j.repository to
+      tools.jackson.databind;
 }
