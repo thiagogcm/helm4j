@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/cli"
 	"helm.sh/helm/v4/pkg/kube"
 	"helm.sh/helm/v4/pkg/storage"
 	"k8s.io/cli-runtime/pkg/genericclioptions"
+	"k8s.io/client-go/rest"
 )
 
 // Kubernetes records which manager owns each field that Helm applies, and
@@ -70,12 +72,26 @@ func New(client ClientOptions, log slog.Handler) *Env {
 	// API server has its own protection against too many requests.
 	settings.QPS = cmp.Or(settings.QPS, -1)
 
-	return &Env{
+	env := &Env{
 		Settings: settings,
 		Config:   action.NewConfiguration(action.ConfigurationSetLogger(log)),
 		Log:      slog.New(log),
 		client:   client,
 	}
+	flags := env.flags()
+	tune := flags.WrapConfigFn
+	warnings := &warningLog{log: env.Log}
+	flags.WrapConfigFn = func(config *rest.Config) *rest.Config {
+		config = tune(config)
+		config.WarningHandler = warnings
+		return config
+	}
+	return env
+}
+
+// flags returns the connection settings of Helm, which every call shares.
+func (e *Env) flags() *genericclioptions.ConfigFlags {
+	return e.Settings.RESTClientGetter().(*genericclioptions.ConfigFlags)
 }
 
 // Connect opens the releases of namespace in the cluster of the client. An empty
@@ -121,10 +137,9 @@ func (e *Env) selectCluster(namespace string) (genericclioptions.RESTClientGette
 	if namespace != "" {
 		e.Settings.SetNamespace(namespace)
 	}
-	getter := e.Settings.RESTClientGetter()
 	if e.client.Cluster == nil {
 		e.Namespace = e.Settings.Namespace()
-		return getter, nil
+		return e.flags(), nil
 	}
 
 	config, err := e.client.Cluster.clientConfig(namespace)
@@ -136,7 +151,7 @@ func (e *Env) selectCluster(namespace string) (genericclioptions.RESTClientGette
 		return nil, fmt.Errorf("read cluster settings: %w", err)
 	}
 	// Helm sets its request limits, retries, and user agent on every connection.
-	return newClusterClients(config, getter.(*genericclioptions.ConfigFlags).WrapConfigFn), nil
+	return newClusterClients(config, e.flags().WrapConfigFn), nil
 }
 
 // openReleases connects the configuration of e to the storage of the releases
@@ -155,9 +170,23 @@ func (e *Env) openReleases(getter genericclioptions.RESTClientGetter, namespace 
 		if err != nil {
 			return err
 		}
+		database.SetLogger(e.Log.Handler())
 		e.Config.Releases = storage.Init(database)
 	}
 	return nil
+}
+
+// warningLog logs each warning of the Kubernetes API server once. The Kubernetes
+// client would print them to the standard error of the Java process.
+type warningLog struct {
+	log    *slog.Logger
+	logged sync.Map
+}
+
+func (w *warningLog) HandleWarningHeader(_ int, _, text string) {
+	if _, repeated := w.logged.LoadOrStore(text, true); !repeated {
+		w.log.Warn(text)
+	}
 }
 
 // printer turns what Helm prints into log lines. Helm writes one line at a time.
