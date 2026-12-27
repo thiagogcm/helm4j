@@ -63,7 +63,7 @@ func SearchRepositories(_ context.Context, env *helm.Env, request RepositorySear
 		return nil, fmt.Errorf("parse version %q: %w", options.Version, err)
 	}
 
-	index, urls, err := loadIndex(env)
+	index, urls, err := loadIndex(env, constraint, options.AllVersions)
 	if err != nil {
 		return nil, err
 	}
@@ -75,30 +75,25 @@ func SearchRepositories(_ context.Context, env *helm.Env, request RepositorySear
 	}
 	search.SortScore(found) // The latest version of each chart comes first.
 
-	var summaries []Summary
-	seen := map[string]bool{}
-	for _, result := range found {
-		version, err := semver.NewVersion(result.Chart.Version)
-		if err != nil || !constraint.Check(version) || seen[result.Name] && !options.AllVersions {
-			continue
-		}
-		seen[result.Name] = true
+	summaries := make([]Summary, len(found))
+	for i, result := range found {
 		repository, _, _ := strings.Cut(result.Name, "/")
-		summaries = append(summaries, Summary{
+		summaries[i] = Summary{
 			Name:           result.Name,
 			Version:        result.Chart.Version,
 			AppVersion:     result.Chart.AppVersion,
 			Description:    result.Chart.Description,
 			RepositoryName: repository,
 			RepositoryURL:  urls[repository],
-		})
+		}
 	}
 	return summaries, nil
 }
 
-// loadIndex loads the cached indexes of the configured repositories. It also
+// loadIndex loads the versions that match constraint from the cached indexes of the
+// configured repositories: the latest one of each chart, or all of them. It also
 // returns the address of each repository by its name.
-func loadIndex(env *helm.Env) (*search.Index, map[string]string, error) {
+func loadIndex(env *helm.Env, constraint *semver.Constraints, allVersions bool) (*search.Index, map[string]string, error) {
 	configured, err := env.Repositories()
 	if err != nil {
 		return nil, nil, err
@@ -117,9 +112,28 @@ func loadIndex(env *helm.Env) (*search.Index, map[string]string, error) {
 				slog.String("repository", repository.Name), slog.Any("error", err))
 			continue
 		}
-		// Index every version, so that a chart whose newest version does not
-		// match the constraint is still found by an older one.
+		// The search is slow for many versions, so it gets only those that count.
+		for name, versions := range charts.Entries {
+			charts.Entries[name] = selectVersions(versions, constraint, allVersions)
+		}
 		index.AddRepo(repository.Name, charts, true)
 	}
 	return index, urls, nil
+}
+
+// selectVersions returns the versions that match constraint, or only the first one.
+// The latest version comes first in an index.
+func selectVersions(versions repo.ChartVersions, constraint *semver.Constraints, all bool) repo.ChartVersions {
+	var selected repo.ChartVersions
+	for _, candidate := range versions {
+		version, err := semver.NewVersion(candidate.Version)
+		if err != nil || !constraint.Check(version) {
+			continue
+		}
+		selected = append(selected, candidate)
+		if !all {
+			break
+		}
+	}
+	return selected
 }
