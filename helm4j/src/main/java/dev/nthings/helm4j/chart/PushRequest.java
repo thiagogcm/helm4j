@@ -1,5 +1,7 @@
 package dev.nthings.helm4j.chart;
 
+import java.util.function.Consumer;
+
 import dev.nthings.helm4j.TlsOptions;
 import dev.nthings.helm4j.internal.ModelSupport;
 
@@ -12,7 +14,6 @@ public record PushRequest(
   public PushRequest {
     chartReference = ModelSupport.normalizeBlankToNull(chartReference);
     remote = ModelSupport.normalizeBlankToNull(remote);
-    tls = tls == null ? TlsOptions.none() : tls;
   }
 
   public static Builder builder() {
@@ -22,7 +23,7 @@ public record PushRequest(
   public static final class Builder {
     private @Nullable String chartReference;
     private @Nullable String remote;
-    private TlsOptions tls = TlsOptions.none();
+    private final TlsOptions tls = new TlsOptions();
 
     private Builder() {}
 
@@ -36,8 +37,8 @@ public record PushRequest(
       return this;
     }
 
-    public Builder tls(TlsOptions value) {
-      this.tls = value;
+    public Builder tls(Consumer<? super TlsOptions> configure) {
+      configure.accept(tls);
       return this;
     }
 

@@ -13,7 +13,7 @@ import (
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart/v2/lint/support"
 
-	"github.com/thiagogcm/libhelm4j/internal/helmenv"
+	"github.com/thiagogcm/libhelm4j/internal/helm"
 )
 
 // Options captures the Helm flags relevant to `helm lint`.
@@ -41,7 +41,7 @@ type Response struct {
 }
 
 // Run checks a chart.
-func Run(_ context.Context, env *helmenv.Env, opts Options) (Response, error) {
+func Run(_ context.Context, env *helm.Env, opts Options) (Response, error) {
 	if err := env.ResolveNamespace(); err != nil {
 		return Response{}, err
 	}

@@ -1,207 +1,112 @@
 package dev.nthings.helm4j.internal;
 
-import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Consumer;
 
-import dev.nthings.helm4j.ListResult;
-import dev.nthings.helm4j.release.GetAllResult;
-import dev.nthings.helm4j.release.GetHooksResult;
-import dev.nthings.helm4j.release.GetManifestResult;
-import dev.nthings.helm4j.release.GetMetadataResult;
-import dev.nthings.helm4j.release.GetMode;
-import dev.nthings.helm4j.release.GetNotesResult;
-import dev.nthings.helm4j.release.GetRelease;
-import dev.nthings.helm4j.release.GetValuesResult;
-import dev.nthings.helm4j.release.HistoryEntry;
-import dev.nthings.helm4j.release.HookInfo;
-import dev.nthings.helm4j.release.InstallRelease;
-import dev.nthings.helm4j.release.ListReleases;
+import dev.nthings.helm4j.chart.Chart;
+import dev.nthings.helm4j.release.GetOptions;
+import dev.nthings.helm4j.release.HistoryOptions;
+import dev.nthings.helm4j.release.InstallOptions;
+import dev.nthings.helm4j.release.ListOptions;
 import dev.nthings.helm4j.release.Release;
-import dev.nthings.helm4j.release.ReleaseHistory;
-import dev.nthings.helm4j.release.ReleaseStatus;
+import dev.nthings.helm4j.release.ReleaseSummary;
 import dev.nthings.helm4j.release.Releases;
-import dev.nthings.helm4j.release.RollbackRelease;
-import dev.nthings.helm4j.release.RollbackReport;
-import dev.nthings.helm4j.release.StatusRelease;
-import dev.nthings.helm4j.release.TestHookResult;
-import dev.nthings.helm4j.release.TestRelease;
-import dev.nthings.helm4j.release.TestResult;
-import dev.nthings.helm4j.release.UninstallRelease;
-import dev.nthings.helm4j.release.UninstallReport;
-import dev.nthings.helm4j.release.UpgradeRelease;
+import dev.nthings.helm4j.release.RollbackOptions;
+import dev.nthings.helm4j.release.TestOptions;
+import dev.nthings.helm4j.release.TestRun;
+import dev.nthings.helm4j.release.UninstallOptions;
+import dev.nthings.helm4j.release.UpgradeOptions;
 
 import org.jspecify.annotations.Nullable;
 
-/** Manages releases and reads them. */
-record NativeReleases(HelmCalls calls) implements Releases {
+/**
+ * Manages the releases of a namespace.
+ *
+ * @param namespace the namespace, or {@code null} for the one of the cluster settings
+ */
+record NativeReleases(HelmCalls calls, @Nullable String namespace) implements Releases {
 
   @Override
-  public Release install(InstallRelease request) {
-    return calls
-        .call("release.install", NativeOptions.install(request), NativeReleasePayload.class)
-        .toRelease();
-  }
-
-  @Override
-  public Release upgrade(UpgradeRelease request) {
-    return calls
-        .call("release.upgrade", NativeOptions.upgrade(request), NativeReleasePayload.class)
-        .toRelease();
+  public Release install(String name, Chart chart, Consumer<? super InstallOptions> options) {
+    return deploy("release.install", name, chart, configure(new InstallOptions(), options));
   }
 
   @Override
-  public UninstallReport uninstall(UninstallRelease request) {
-    var response =
-        calls.call("release.uninstall", NativeOptions.uninstall(request), UninstallPayload.class);
-    var release = response.release() == null ? null : response.release().toRelease();
-    return new UninstallReport(release, response.info());
+  public Release upgrade(String name, Chart chart, Consumer<? super UpgradeOptions> options) {
+    return deploy("release.upgrade", name, chart, configure(new UpgradeOptions(), options));
+  }
+
+  private Release deploy(String operation, String name, Chart chart, Object options) {
+    var request = request(name, options);
+    request.put("chart", Objects.requireNonNull(chart, "chart"));
+    return calls.call(operation, request, Release.class);
   }
 
   @Override
-  public Release status(StatusRelease request) {
-    return calls
-        .call("release.status", NativeOptions.status(request), NativeReleasePayload.class)
-        .toRelease();
+  public Release rollback(String name, Consumer<? super RollbackOptions> options) {
+    var request = request(name, configure(new RollbackOptions(), options));
+    return calls.call("release.rollback", request, Release.class);
   }
 
   @Override
-  public RollbackReport rollback(RollbackRelease request) {
-    var release =
-        calls.call("release.rollback", NativeOptions.rollback(request), NativeReleasePayload.class);
-    return new RollbackReport(release.name(), release.revision());
+  public Optional<ReleaseSummary> uninstall(
+      String name, Consumer<? super UninstallOptions> options) {
+    var request = request(name, configure(new UninstallOptions(), options));
+    return Optional.ofNullable(calls.call("release.uninstall", request, ReleaseSummary.class));
   }
 
   @Override
-  public ListResult<HistoryEntry> history(ReleaseHistory request) {
-    var response =
-        calls.call("release.history", NativeOptions.history(request), HistoryPayload.class);
-    return ListResult.of(
-        response.entries().stream()
-            .map(entry ->
-                new HistoryEntry(
-                    entry.revision(),
-                    entry.updated(),
-                    ReleaseStatus.fromWireValue(entry.status()),
-                    entry.chart(),
-                    entry.chartVersion(),
-                    entry.appVersion(),
-                    entry.description()))
-            .toList());
+  public Release get(String name, Consumer<? super GetOptions> options) {
+    return calls.call(
+        "release.get", request(name, configure(new GetOptions(), options)), Release.class);
   }
 
   @Override
-  public ListResult<Release> list(ListReleases request) {
-    var response = calls.call("release.list", NativeOptions.list(request), ListPayload.class);
-    return ListResult.of(
-        response.releases().stream().map(NativeReleasePayload::toRelease).toList());
+  public Map<String, @Nullable Object> computedValues(
+      String name, Consumer<? super GetOptions> options) {
+    var request = request(name, configure(new GetOptions(), options));
+    return calls.values("release.computedValues", request);
   }
 
   @Override
-  public TestResult test(TestRelease request) {
-    var response = calls.call("release.test", NativeOptions.test(request), TestPayload.class);
-    var results =
-        response.results().stream()
-            .map(result -> new TestHookResult(result.name(), result.status()))
-            .toList();
-    return new TestResult(response.release().toRelease(), results);
+  public List<ReleaseSummary> history(String name, Consumer<? super HistoryOptions> options) {
+    var request = request(name, configure(new HistoryOptions(), options));
+    return calls.list("release.history", request, ReleaseSummary.class);
   }
 
   @Override
-  public GetAllResult getAll(GetRelease request) {
-    var response = get(GetMode.ALL, request, GetAllPayload.class);
-    return new GetAllResult(
-        response.release().toRelease(),
-        response.values(),
-        response.manifest(),
-        hooks(response.hooks()),
-        response.notes());
+  public List<ReleaseSummary> list(Consumer<? super ListOptions> options) {
+    var request = request(configure(new ListOptions(), options));
+    return calls.list("release.list", request, ReleaseSummary.class);
   }
 
   @Override
-  public GetValuesResult getValues(GetRelease request) {
-    return new GetValuesResult(get(GetMode.VALUES, request, GetValuesPayload.class).values());
+  public List<TestRun> test(String name, Consumer<? super TestOptions> options) {
+    var request = request(name, configure(new TestOptions(), options));
+    return calls.list("release.test", request, TestRun.class);
   }
 
-  @Override
-  public GetManifestResult getManifest(GetRelease request) {
-    return new GetManifestResult(
-        get(GetMode.MANIFEST, request, GetManifestPayload.class).manifest());
+  private Map<String, Object> request(String name, Object options) {
+    var request = request(options);
+    request.put("name", ModelSupport.requireNonBlank(name, "name"));
+    return request;
   }
 
-  @Override
-  public GetHooksResult getHooks(GetRelease request) {
-    return new GetHooksResult(hooks(get(GetMode.HOOKS, request, GetHooksPayload.class).hooks()));
+  private Map<String, Object> request(Object options) {
+    var request = new LinkedHashMap<String, Object>();
+    if (namespace != null) {
+      request.put("namespace", namespace);
+    }
+    request.put("options", options);
+    return request;
   }
 
-  @Override
-  public GetNotesResult getNotes(GetRelease request) {
-    return new GetNotesResult(get(GetMode.NOTES, request, GetNotesPayload.class).notes());
+  private static <T> T configure(T options, Consumer<? super T> configure) {
+    configure.accept(options);
+    return options;
   }
-
-  @Override
-  public GetMetadataResult getMetadata(GetRelease request) {
-    var response = get(GetMode.METADATA, request, GetMetadataPayload.class);
-    return new GetMetadataResult(
-        response.name(),
-        response.namespace(),
-        response.revision(),
-        ReleaseStatus.fromWireValue(response.status()),
-        response.chart(),
-        response.chartVersion(),
-        response.appVersion(),
-        response.deployedAt());
-  }
-
-  private <T> T get(GetMode mode, GetRelease request, Class<T> type) {
-    return calls.call("release.get", NativeOptions.get(mode, request), type);
-  }
-
-  private static List<HookInfo> hooks(List<HookPayload> hooks) {
-    return hooks.stream().map(HookPayload::toHook).toList();
-  }
-
-  private record UninstallPayload(@Nullable NativeReleasePayload release, String info) {}
-
-  private record HistoryPayload(List<HistoryEntryPayload> entries) {}
-
-  private record HistoryEntryPayload(
-      int revision,
-      @Nullable Instant updated,
-      String status,
-      String chart,
-      String chartVersion,
-      String appVersion,
-      String description) {}
-
-  private record GetAllPayload(
-      NativeReleasePayload release,
-      Map<String, @Nullable Object> values,
-      String manifest,
-      List<HookPayload> hooks,
-      String notes) {}
-
-  private record GetValuesPayload(Map<String, @Nullable Object> values) {}
-
-  private record GetManifestPayload(String manifest) {}
-
-  private record GetHooksPayload(List<HookPayload> hooks) {}
-
-  private record GetNotesPayload(String notes) {}
-
-  private record GetMetadataPayload(
-      String name,
-      String namespace,
-      int revision,
-      String status,
-      String chart,
-      String chartVersion,
-      String appVersion,
-      @Nullable Instant deployedAt) {}
-
-  private record ListPayload(List<NativeReleasePayload> releases) {}
-
-  private record TestPayload(NativeReleasePayload release, List<TestHookPayload> results) {}
-
-  private record TestHookPayload(String name, String status) {}
 }

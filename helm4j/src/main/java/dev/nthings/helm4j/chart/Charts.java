@@ -23,13 +23,13 @@ public interface Charts {
 
   ListResult<HubChartSummary> searchHub(SearchHub request);
 
-  default ShowResult show(ShowMode mode, ChartRef chart, Consumer<ShowRequest.Builder> spec) {
+  default ShowResult show(ShowMode mode, Chart chart, Consumer<ShowRequest.Builder> spec) {
     var request = ShowRequest.builder();
     spec.accept(request);
     return show(mode, chart, request.build());
   }
 
-  ShowResult show(ShowMode mode, ChartRef chart, ShowRequest request);
+  ShowResult show(ShowMode mode, Chart chart, ShowRequest request);
 
   default TemplateResult template(Consumer<TemplateRequest.Builder> spec) {
     var request = TemplateRequest.builder();

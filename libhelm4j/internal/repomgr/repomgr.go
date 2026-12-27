@@ -18,7 +18,7 @@ import (
 	"helm.sh/helm/v4/pkg/helmpath"
 	"helm.sh/helm/v4/pkg/repo/v1"
 
-	"github.com/thiagogcm/libhelm4j/internal/helmenv"
+	"github.com/thiagogcm/libhelm4j/internal/helm"
 )
 
 // Sentinel errors returned by the repomgr operations.
@@ -36,18 +36,14 @@ var deprecatedRepos = map[string]string{
 
 // AddOptions captures the parameters for helm repo add.
 type AddOptions struct {
-	Name                  string `json:"name"`
-	URL                   string `json:"url"`
-	Username              string `json:"username,omitempty"`
-	Password              string `json:"password,omitempty"`
-	CertFile              string `json:"certFile,omitempty"`
-	KeyFile               string `json:"keyFile,omitempty"`
-	CaFile                string `json:"caFile,omitempty"`
-	InsecureSkipTLSVerify bool   `json:"insecureSkipTlsVerify,omitempty"`
-	PassCredentialsAll    bool   `json:"passCredentialsAll,omitempty"`
-	ForceUpdate           bool   `json:"forceUpdate,omitempty"`
-	AllowDeprecatedRepos  bool   `json:"allowDeprecatedRepos,omitempty"`
-	Timeout               string `json:"timeout,omitempty"`
+	Name                      string           `json:"name"`
+	URL                       string           `json:"url"`
+	Credentials               helm.Credentials `json:"credentials,omitzero"`
+	TLS                       helm.TLS         `json:"tls,omitzero"`
+	PassCredentialsToAllHosts bool             `json:"passCredentialsToAllHosts,omitempty"`
+	ForceUpdate               bool             `json:"forceUpdate,omitempty"`
+	AllowDeprecatedRepos      bool             `json:"allowDeprecatedRepos,omitempty"`
+	Timeout                   string           `json:"timeout,omitempty"`
 }
 
 // UpdateOptions captures the parameters for helm repo update.
@@ -100,7 +96,7 @@ type RemoveResponse struct {
 
 // Add registers a new chart repository, downloads its index to validate
 // reachability, and persists the updated repository configuration.
-func Add(_ context.Context, env *helmenv.Env, opts AddOptions) (AddResponse, error) {
+func Add(_ context.Context, env *helm.Env, opts AddOptions) (AddResponse, error) {
 	if opts.Name == "" {
 		return AddResponse{}, errors.New("repository name is required")
 	}
@@ -123,13 +119,13 @@ func Add(_ context.Context, env *helmenv.Env, opts AddOptions) (AddResponse, err
 	entry := &repo.Entry{
 		Name:                  opts.Name,
 		URL:                   opts.URL,
-		Username:              opts.Username,
-		Password:              opts.Password,
-		CertFile:              opts.CertFile,
-		KeyFile:               opts.KeyFile,
-		CAFile:                opts.CaFile,
-		InsecureSkipTLSVerify: opts.InsecureSkipTLSVerify,
-		PassCredentialsAll:    opts.PassCredentialsAll,
+		Username:              opts.Credentials.Username,
+		Password:              opts.Credentials.Password,
+		PassCredentialsAll:    opts.PassCredentialsToAllHosts,
+		CertFile:              opts.TLS.CertificateFile,
+		KeyFile:               opts.TLS.KeyFile,
+		CAFile:                opts.TLS.CertificateAuthorityFile,
+		InsecureSkipTLSVerify: opts.TLS.InsecureSkipTLSVerification,
 	}
 
 	repoFile, err := loadRepoFile(env.Settings.RepositoryConfig)
@@ -179,7 +175,7 @@ func checkConflict(repoFile *repo.File, entry *repo.Entry, overwrite bool) error
 
 // Update refreshes the local index cache for the requested repositories
 // (or all of them when opts.Names is empty).
-func Update(_ context.Context, env *helmenv.Env, opts UpdateOptions) (UpdateResponse, error) {
+func Update(_ context.Context, env *helm.Env, opts UpdateOptions) (UpdateResponse, error) {
 	repoFile, err := loadRepoFile(env.Settings.RepositoryConfig)
 	if err != nil {
 		return UpdateResponse{}, err
@@ -208,7 +204,7 @@ func Update(_ context.Context, env *helmenv.Env, opts UpdateOptions) (UpdateResp
 }
 
 // List returns every configured chart repository.
-func List(_ context.Context, env *helmenv.Env, _ ListOptions) (ListResponse, error) {
+func List(_ context.Context, env *helm.Env, _ ListOptions) (ListResponse, error) {
 	repoFile, err := loadRepoFile(env.Settings.RepositoryConfig)
 	if err != nil {
 		return ListResponse{}, err
@@ -224,7 +220,7 @@ func List(_ context.Context, env *helmenv.Env, _ ListOptions) (ListResponse, err
 
 // Remove deletes one or more repositories from the configuration and
 // cleans up their cached index and chart-list files.
-func Remove(_ context.Context, env *helmenv.Env, opts RemoveOptions) (RemoveResponse, error) {
+func Remove(_ context.Context, env *helm.Env, opts RemoveOptions) (RemoveResponse, error) {
 	if len(opts.Names) == 0 {
 		return RemoveResponse{}, errors.New("at least one repository name is required")
 	}

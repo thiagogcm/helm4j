@@ -24,12 +24,8 @@ public final class SampleOutput {
     System.out.printf(format, args);
   }
 
-  /** Prints a {@link Release} as a single labelled line, or a placeholder when absent. */
+  /** Prints a {@link Release} as a single labelled line. */
   public static void printRelease(String label, Release release) {
-    if (release == null) {
-      System.out.printf("  %s: <none>%n", label);
-      return;
-    }
     System.out.printf(
         "  %s: %s/%s rev %d %s (%s %s)%n",
         label,
@@ -55,22 +51,5 @@ public final class SampleOutput {
       return a;
     }
     return b == null ? "" : b;
-  }
-
-  /** First line of {@code text}, or {@code <none>} when empty. */
-  public static String firstLine(String text) {
-    if (text == null || text.isEmpty()) {
-      return "<none>";
-    }
-    int nl = text.indexOf('\n');
-    return nl < 0 ? text : text.substring(0, nl);
-  }
-
-  /** Safe display name for a possibly absent release. */
-  public static String releaseLabel(Release release) {
-    if (release == null || release.name().isEmpty()) {
-      return "<none>";
-    }
-    return release.name();
   }
 }

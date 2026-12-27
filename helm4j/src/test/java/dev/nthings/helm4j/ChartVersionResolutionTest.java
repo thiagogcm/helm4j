@@ -5,15 +5,16 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.function.Consumer;
 
 import com.sun.net.httpserver.HttpServer;
 import com.sun.net.httpserver.SimpleFileServer;
 import com.sun.net.httpserver.SimpleFileServer.OutputLevel;
 
-import dev.nthings.helm4j.chart.ChartRef;
-import dev.nthings.helm4j.chart.ChartSource;
+import dev.nthings.helm4j.chart.Chart;
 import dev.nthings.helm4j.chart.PackageChartRequest;
 import dev.nthings.helm4j.chart.PullRequest;
+import dev.nthings.helm4j.chart.RepositoryChartOptions;
 import dev.nthings.helm4j.chart.ShowMode;
 import dev.nthings.helm4j.chart.ShowRequest;
 import dev.nthings.helm4j.chart.TemplateRequest;
@@ -115,35 +116,30 @@ class ChartVersionResolutionTest {
 
   @Test
   void skipsPreReleasesByDefault() throws IOException {
-    assertResolves(STABLE, ChartRef.repo("demo"), false);
+    assertResolves(STABLE, options -> {});
   }
 
   @Test
   void includesPreReleasesOnRequest() throws IOException {
-    assertResolves(PRE_RELEASE, ChartRef.repo("demo"), true);
+    assertResolves(PRE_RELEASE, options -> options.includePreReleases());
   }
 
   @Test
   void prefersThePinnedVersionOverPreReleases() throws IOException {
-    assertResolves(STABLE, ChartRef.repo("demo", STABLE), true);
+    assertResolves(STABLE, options -> options.version(STABLE).includePreReleases());
   }
 
-  private void assertResolves(String version, ChartRef chart, boolean includePreReleaseVersions)
+  private void assertResolves(String version, Consumer<RepositoryChartOptions> options)
       throws IOException {
     var charts = helm.charts();
-    var source =
-        ChartSource.builder()
-            .repositoryUrl("http://127.0.0.1:" + server.getAddress().getPort())
-            .includePreReleaseVersions(includePreReleaseVersions)
-            .build();
+    var url = "http://127.0.0.1:" + server.getAddress().getPort();
+    var chart = Chart.repository("demo", options.andThen(o -> o.repositoryUrl(url)));
     var downloads = Files.createDirectory(directory.resolve("downloads"));
 
-    var shown = charts.show(ShowMode.CHART, chart, ShowRequest.builder().source(source).build());
+    var shown = charts.show(ShowMode.CHART, chart, ShowRequest.builder().build());
     var rendered =
-        charts.template(
-            TemplateRequest.builder().releaseName("demo").chart(chart).source(source).build());
-    charts.pull(
-        PullRequest.builder().chart(chart).source(source).destinationDirectory(downloads).build());
+        charts.template(TemplateRequest.builder().releaseName("demo").chart(chart).build());
+    charts.pull(PullRequest.builder().chart(chart).destinationDirectory(downloads).build());
 
     assertTrue(shown.metadataYaml().contains("version: " + version), shown::metadataYaml);
     assertTrue(rendered.manifest().contains("version: \"" + version + "\""), rendered::manifest);

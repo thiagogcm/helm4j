@@ -1,24 +1,11 @@
 package dev.nthings.helm4j.release;
 
-/** Conflict/apply strategy for release mutation operations. */
+/** How Helm changes the resources of a release in the cluster. */
 public enum ApplyStrategy {
-  SERVER_SIDE_APPLY(true, false),
-  SERVER_SIDE_APPLY_FORCE_CONFLICTS(true, true),
-  CLIENT_SIDE_APPLY(false, false);
-
-  private final boolean serverSideApply;
-  private final boolean forceConflicts;
-
-  ApplyStrategy(boolean serverSideApply, boolean forceConflicts) {
-    this.serverSideApply = serverSideApply;
-    this.forceConflicts = forceConflicts;
-  }
-
-  public boolean serverSideApply() {
-    return serverSideApply;
-  }
-
-  public boolean forceConflicts() {
-    return forceConflicts;
-  }
+  /** The API server merges the changes. It rejects changes to fields that others manage. */
+  SERVER_SIDE,
+  /** Like {@link #SERVER_SIDE}, but takes over the fields that others manage. */
+  SERVER_SIDE_FORCE_CONFLICTS,
+  /** Helm computes the changes itself, like Helm 3. */
+  CLIENT_SIDE
 }

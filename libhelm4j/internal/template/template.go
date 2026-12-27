@@ -8,22 +8,18 @@ import (
 	"strings"
 
 	"helm.sh/helm/v4/pkg/action"
-	"helm.sh/helm/v4/pkg/release"
+	releasev1 "helm.sh/helm/v4/pkg/release/v1"
 
-	"github.com/thiagogcm/libhelm4j/internal/helmenv"
-	"github.com/thiagogcm/libhelm4j/internal/releaseutil"
+	"github.com/thiagogcm/libhelm4j/internal/helm"
+	"github.com/thiagogcm/libhelm4j/internal/release"
 )
 
 // Options captures the Helm flags relevant to `helm template`.
 type Options struct {
-	Name      string `json:"name"`
-	Chart     string `json:"chart"`
-	Namespace string `json:"namespace,omitempty"`
+	Name      string     `json:"name"`
+	Chart     helm.Chart `json:"chart"`
+	Namespace string     `json:"namespace,omitempty"`
 
-	// Chart resolution (shared with install, upgrade, show, pull)
-	helmenv.ChartPathOpts
-
-	// Template behaviour
 	Description              string            `json:"description,omitempty"`
 	SkipCRDs                 bool              `json:"skipCrds,omitempty"`
 	DisableHooks             bool              `json:"disableHooks,omitempty"`
@@ -35,19 +31,19 @@ type Options struct {
 	IncludeCRDs              bool              `json:"includeCrds,omitempty"`
 	DependencyUpdate         bool              `json:"dependencyUpdate,omitempty"`
 	APIVersions              []string          `json:"apiVersions,omitempty"`
-	Values                   map[string]any    `json:"values,omitempty"`
+	Values                   helm.Values       `json:"values,omitempty"`
 	Labels                   map[string]string `json:"labels,omitempty"`
 }
 
 // Response holds the rendered release.
 type Response struct {
-	Release  releaseutil.ReleaseInfo `json:"release"`
-	Manifest string                  `json:"manifest"`
+	Release  *release.Release `json:"release"`
+	Manifest string           `json:"manifest"`
 }
 
 // Run renders a chart.
-func Run(ctx context.Context, env *helmenv.Env, opts Options) (Response, error) {
-	if err := env.ConnectForChart(ctx, opts.Namespace, opts.Chart, opts.ChartPathOpts); err != nil {
+func Run(ctx context.Context, env *helm.Env, opts Options) (Response, error) {
+	if err := env.Connect(ctx, opts.Namespace); err != nil {
 		return Response{}, err
 	}
 
@@ -57,62 +53,59 @@ func Run(ctx context.Context, env *helmenv.Env, opts Options) (Response, error) 
 	applyOptions(client, opts)
 
 	var err error
-	if client.ReleaseName, err = releaseutil.ResolveName(client, opts.Name, opts.Chart); err != nil {
+	if client.ReleaseName, err = resolveName(client, opts.Name, opts.Chart.Reference); err != nil {
 		return Response{}, err
 	}
 
-	ch, err := env.LoadCompleteChart(ctx, opts.Chart, opts.ChartPathOpts, opts.DependencyUpdate, client)
+	ch, err := env.LoadChart(ctx, opts.Chart, opts.DependencyUpdate)
 	if err != nil {
 		return Response{}, err
 	}
-	if err := helmenv.CheckInstallable(ch); err != nil {
+	if err := helm.CheckInstallable(ch); err != nil {
 		return Response{}, err
 	}
 
-	vals := opts.Values
-	if vals == nil {
-		vals = map[string]any{}
-	}
-
-	rel, err := client.Run(ch, vals)
+	values, err := opts.Values.Merge()
 	if err != nil {
 		return Response{}, err
 	}
-
-	info, err := releaseutil.MapRelease(rel)
-	if err != nil {
-		return Response{}, fmt.Errorf("map release: %w", err)
-	}
-
-	manifest, err := renderedManifest(rel, !opts.DisableHooks)
+	rendered, err := client.Run(ch, values)
 	if err != nil {
 		return Response{}, err
 	}
+	rel := release.Of(rendered.(*releasev1.Release))
+	return Response{Release: rel, Manifest: renderedManifest(rel, !opts.DisableHooks)}, nil
+}
 
-	return Response{Release: info, Manifest: manifest}, nil
+// resolveName returns name, or one derived from the options of client when name is
+// empty.
+func resolveName(client *action.Install, name, chartRef string) (string, error) {
+	args := []string{chartRef}
+	if name != "" {
+		args = []string{name, chartRef}
+	}
+	resolved, _, err := client.NameAndChart(args)
+	if err != nil {
+		return "", fmt.Errorf("resolve release name: %w", err)
+	}
+	return resolved, nil
 }
 
 // renderedManifest returns the resources of rel as one YAML stream. Helm keeps
 // hooks apart from the manifest, so they follow it if includeHooks is true.
-func renderedManifest(rel release.Releaser, includeHooks bool) (string, error) {
-	accessor, err := release.NewAccessor(rel)
-	if err != nil {
-		return "", fmt.Errorf("read release: %w", err)
-	}
+func renderedManifest(rel *release.Release, includeHooks bool) string {
 	if !includeHooks {
-		return accessor.Manifest(), nil
+		return rel.Manifest
 	}
 	var manifest strings.Builder
-	manifest.WriteString(accessor.Manifest())
-	for hook := range releaseutil.V1Hooks(accessor.Hooks()) {
+	manifest.WriteString(rel.Manifest)
+	for _, hook := range rel.Hooks {
 		fmt.Fprintf(&manifest, "---\n# Source: %s\n%s\n", hook.Path, hook.Manifest)
 	}
-	return manifest.String(), nil
+	return manifest.String()
 }
 
 func applyOptions(client *action.Install, opts Options) {
-	opts.ChartPathOpts.ApplyTo(&client.ChartPathOptions, opts.Chart)
-
 	client.Description = opts.Description
 	client.SkipCRDs = opts.SkipCRDs
 	client.DisableHooks = opts.DisableHooks

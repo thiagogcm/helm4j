@@ -1,6 +1,7 @@
 package dev.nthings.helm4j.repository;
 
 import java.time.Duration;
+import java.util.function.Consumer;
 
 import dev.nthings.helm4j.Credentials;
 import dev.nthings.helm4j.TlsOptions;
@@ -12,7 +13,7 @@ import org.jspecify.annotations.Nullable;
 public record AddRepository(
     @Nullable String name,
     @Nullable String url,
-    Credentials credentials,
+    @Nullable Credentials credentials,
     TlsOptions tls,
     boolean passCredentialsToAllHosts,
     boolean forceUpdate,
@@ -22,8 +23,6 @@ public record AddRepository(
   public AddRepository {
     name = ModelSupport.normalizeBlankToNull(name);
     url = ModelSupport.normalizeBlankToNull(url);
-    credentials = credentials == null ? Credentials.none() : credentials;
-    tls = tls == null ? TlsOptions.none() : tls;
   }
 
   public static Builder builder() {
@@ -33,8 +32,8 @@ public record AddRepository(
   public static final class Builder {
     private @Nullable String name;
     private @Nullable String url;
-    private Credentials credentials = Credentials.none();
-    private TlsOptions tls = TlsOptions.none();
+    private @Nullable Credentials credentials;
+    private final TlsOptions tls = new TlsOptions();
     private boolean passCredentialsToAllHosts;
     private boolean forceUpdate;
     private boolean allowDeprecatedRepositories;
@@ -57,8 +56,8 @@ public record AddRepository(
       return this;
     }
 
-    public Builder tls(TlsOptions value) {
-      this.tls = value;
+    public Builder tls(Consumer<? super TlsOptions> configure) {
+      configure.accept(tls);
       return this;
     }
 

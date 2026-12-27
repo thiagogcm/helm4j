@@ -7,15 +7,13 @@ import org.jspecify.annotations.Nullable;
 
 /** Request parameters for pulling a chart archive. */
 public record PullRequest(
-    ChartRef chart,
-    ChartSource source,
+    Chart chart,
     boolean untar,
     @Nullable Path untarDirectory,
     @Nullable Path destinationDirectory) {
 
   public PullRequest {
     chart = Objects.requireNonNull(chart, "chart");
-    source = Objects.requireNonNullElseGet(source, ChartSource::defaults);
     untarDirectory = absoluteOrNull(untarDirectory);
     destinationDirectory = absoluteOrNull(destinationDirectory);
   }
@@ -25,21 +23,15 @@ public record PullRequest(
   }
 
   public static final class Builder {
-    private @Nullable ChartRef chart;
-    private @Nullable ChartSource source;
+    private @Nullable Chart chart;
     private boolean untar;
     private @Nullable Path untarDirectory;
     private @Nullable Path destinationDirectory;
 
     private Builder() {}
 
-    public Builder chart(ChartRef value) {
+    public Builder chart(Chart value) {
       this.chart = value;
-      return this;
-    }
-
-    public Builder source(ChartSource value) {
-      this.source = value;
       return this;
     }
 
@@ -60,11 +52,7 @@ public record PullRequest(
 
     public PullRequest build() {
       return new PullRequest(
-          Objects.requireNonNull(chart, "chart"),
-          source,
-          untar,
-          untarDirectory,
-          destinationDirectory);
+          Objects.requireNonNull(chart, "chart"), untar, untarDirectory, destinationDirectory);
     }
   }
 

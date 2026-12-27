@@ -27,7 +27,7 @@ import (
 	"k8s.io/apimachinery/pkg/version"
 	"k8s.io/client-go/kubernetes/scheme"
 
-	"github.com/thiagogcm/libhelm4j/internal/helmenv"
+	"github.com/thiagogcm/libhelm4j/internal/helm"
 )
 
 // OtherContext is a kubeconfig context of the cluster that [UseCluster] does not
@@ -98,8 +98,8 @@ func requireToken(token string, next http.Handler) http.Handler {
 
 // Env returns an environment that takes its settings from the variables of the
 // process.
-func Env() *helmenv.Env {
-	return helmenv.New(helmenv.ClientOpts{}, slog.DiscardHandler)
+func Env() *helm.Env {
+	return helm.New(helm.ClientOptions{}, slog.DiscardHandler)
 }
 
 // Release returns a revision of a release for [Store].

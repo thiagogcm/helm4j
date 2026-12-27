@@ -11,7 +11,7 @@ import dev.nthings.helm4j.ClusterConnection;
 import dev.nthings.helm4j.HelmClient;
 import dev.nthings.helm4j.HelmException;
 import dev.nthings.helm4j.HelmException.Reason;
-import dev.nthings.helm4j.release.InstallRelease;
+import dev.nthings.helm4j.release.InstallOptions;
 import dev.nthings.helm4j.release.Release;
 import dev.nthings.helm4j.release.ReleaseStatus;
 
@@ -55,17 +55,16 @@ class FailureTest {
 
   @Test
   void reportsAMissingRelease() {
-    var error =
-        assertThrows(HelmException.class, () -> helm.releases().status(b -> b.releaseName("demo")));
+    var error = assertThrows(HelmException.class, () -> helm.releases().get("demo"));
 
     assertEquals(Reason.RELEASE_NOT_FOUND, error.reason());
   }
 
   @Test
   void reportsANameInUse() {
-    install(b -> {});
+    install(o -> {});
 
-    var error = assertThrows(HelmException.class, () -> install(b -> {}));
+    var error = assertThrows(HelmException.class, () -> install(o -> {}));
 
     assertEquals(Reason.RELEASE_EXISTS, error.reason());
   }
@@ -75,7 +74,7 @@ class FailureTest {
     chart.with("templates/pod.yaml", PENDING_POD);
 
     var error =
-        assertThrows(HelmException.class, () -> install(b -> b.timeout(Duration.ofSeconds(1))));
+        assertThrows(HelmException.class, () -> install(o -> o.timeout(Duration.ofSeconds(1))));
 
     assertEquals(Reason.TIMEOUT, error.reason());
     assertEquals(ReleaseStatus.FAILED, error.release().orElseThrow().status());
@@ -85,11 +84,9 @@ class FailureTest {
   void interruptEndsAnInstallAndMarksItFailed() throws Exception {
     chart.with("templates/pod.yaml", PENDING_POD);
 
-    var install = start(() -> install(b -> {}));
+    var install = start(() -> install(o -> {}));
     var conflict =
-        assertThrows(
-            HelmException.class,
-            () -> helm.releases().upgrade(b -> b.releaseName("demo").chart(chart.reference())));
+        assertThrows(HelmException.class, () -> helm.releases().upgrade("demo", chart.reference()));
     var error = install.interrupt();
 
     assertEquals(Reason.OPERATION_IN_PROGRESS, conflict.reason());
@@ -99,14 +96,11 @@ class FailureTest {
 
   @Test
   void interruptedUpgradeStillRollsBack() throws Exception {
-    install(b -> {});
+    install(o -> {});
     chart.with("templates/pod.yaml", PENDING_POD);
 
     var upgrade =
-        start(() ->
-            helm.releases()
-                .upgrade(
-                    b -> b.releaseName("demo").chart(chart.reference()).rollbackOnFailure(true)));
+        start(() -> helm.releases().upgrade("demo", chart.reference(), o -> o.rollbackOnFailure()));
     var error = upgrade.interrupt();
 
     assertEquals(Reason.CANCELLED, error.reason());
@@ -114,12 +108,8 @@ class FailureTest {
     assertEquals("", namespace.kubectl("get", "pod", "--output", "name"));
   }
 
-  private Release install(Consumer<InstallRelease.Builder> options) {
-    return helm.releases()
-        .install(b -> {
-          b.releaseName("demo").chart(chart.reference());
-          options.accept(b);
-        });
+  private Release install(Consumer<InstallOptions> options) {
+    return helm.releases().install("demo", chart.reference(), options);
   }
 
   /** Starts an operation in a virtual thread and returns once it waits for the pod. */

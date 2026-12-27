@@ -6,7 +6,7 @@ tags: [ "Java", "Helm", "Kubernetes" ]
 
 ## What it does
 
-Helm4j lets Java applications work with Helm 4 through typed requests and results instead of shell commands. It is intended for services, developer tools, and automation that need Helm workflows as part of the application itself.
+Helm4j lets Java applications work with Helm 4 through typed Java classes instead of shell commands. It is intended for services, developer tools, and automation that need Helm workflows as part of the application itself.
 
 The API covers:
 
@@ -18,7 +18,7 @@ The API covers:
 
 ## Design choices
 
-**Java-first API:** Operations use structured request and result types, making Helm workflows easier to compose, validate, and test in Java applications.
+**Java-first API:** Required values are parameters, options are methods, and results are records, which makes Helm workflows easier to compose, validate, and test in Java applications.
 
 **Helm semantics:** Helm4j follows Helm's concepts and behavior rather than introducing a separate release or chart model.
 

@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"runtime/debug"
 
-	"github.com/thiagogcm/libhelm4j/internal/helmenv"
+	"github.com/thiagogcm/libhelm4j/internal/helm"
 )
 
 // Options is empty.
@@ -21,7 +21,7 @@ type Info struct {
 }
 
 // Run returns the versions.
-func Run(context.Context, *helmenv.Env, Options) (Info, error) {
+func Run(context.Context, *helm.Env, Options) (Info, error) {
 	info := Info{GoVersion: runtime.Version()}
 	if build, ok := debug.ReadBuildInfo(); ok {
 		info.Version = build.Main.Version

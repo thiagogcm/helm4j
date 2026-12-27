@@ -63,25 +63,25 @@ Allow the module to call native code with the JVM option `--enable-native-access
 Create one client and share it between threads. It holds no resources, so there is nothing to close:
 
 ```java
+import java.util.Map;
+
 import dev.nthings.helm4j.HelmClient;
-import dev.nthings.helm4j.chart.ChartRef;
+import dev.nthings.helm4j.chart.Chart;
 
 var helm = HelmClient.create();
 var release =
-    helm.releases()
+    helm.releases("apps")
         .install(
-            b ->
-                b.releaseName("nginx")
-                    .chart(ChartRef.repo("bitnami/nginx"))
-                    .namespace("apps")
-                    .createNamespace(true));
+            "web",
+            Chart.repository("bitnami/nginx", "21.0.0"),
+            o -> o.createNamespace().values(Map.of("replicaCount", 3)));
 
 System.out.println(release.name() + " is " + release.status());
 ```
 
 `HelmClient.create()` finds the cluster like the Helm CLI. To choose another cluster, credentials, or release storage, set the [client settings](docs/public-api.md#client-settings).
 
-Each operation also accepts a pre-built request. Failures throw a `HelmException` with a [reason](docs/public-api.md#failures) that a program can react to.
+Failures throw a `HelmException` with a [reason](docs/public-api.md#failures) that a program can react to.
 
 ## Run the samples
 
@@ -101,8 +101,8 @@ JAVA_HOME=/path/to/graalvm ./gradlew :helm4j-samples:nativeRun
 
 ## Documentation
 
-| Document                                 | Purpose                                              |
-| ---------------------------------------- | ---------------------------------------------------- |
-| [Public API](docs/public-api.md)         | Client settings, operations, results, and errors     |
-| [Architecture](docs/architecture.md)     | Structure, native calls, native image, and tests     |
-| [Feature parity](docs/feature-parity.md) | Implemented Helm operations and current limitations  |
+| Document                                 | Purpose                                             |
+| ---------------------------------------- | --------------------------------------------------- |
+| [Public API](docs/public-api.md)         | Client settings, operations, results, and errors    |
+| [Architecture](docs/architecture.md)     | Structure, native calls, native image, and tests    |
+| [Feature parity](docs/feature-parity.md) | Implemented Helm operations and current limitations |

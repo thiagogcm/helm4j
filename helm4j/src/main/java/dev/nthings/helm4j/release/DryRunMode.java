@@ -1,18 +1,9 @@
 package dev.nthings.helm4j.release;
 
-/** Dry-run strategy supported by Helm v4 actions. */
+/** How to simulate a change of a release. */
 public enum DryRunMode {
-  NONE("none"),
-  CLIENT("client"),
-  SERVER("server");
-
-  private final String wireValue;
-
-  DryRunMode(String wireValue) {
-    this.wireValue = wireValue;
-  }
-
-  public String wireValue() {
-    return wireValue;
-  }
+  /** Helm only renders the chart. */
+  CLIENT,
+  /** The API server also checks the resources, without storing them. */
+  SERVER
 }

@@ -1,127 +1,108 @@
 package dev.nthings.helm4j.release;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 
-import dev.nthings.helm4j.ListResult;
+import dev.nthings.helm4j.HelmException;
+import dev.nthings.helm4j.chart.Chart;
+
+import org.jspecify.annotations.Nullable;
 
 /**
- * Release namespace for lifecycle and inspection operations.
+ * The operations on the releases of a namespace.
  *
- * <p>Each operation has two entry points: one taking a {@link Consumer} that configures a fluent
- * request builder, and an overload taking a pre-built request for reuse. Mutations throw {@code
- * HelmException} on Helm failure; inspect {@link Release#status()} for pending states.
+ * <pre>{@code
+ * var apps = helm.releases("apps");
+ * apps.install("web", Chart.repository("bitnami/nginx", "21.0.0"), o -> o
+ *     .createNamespace()
+ *     .values(Map.of("replicaCount", 3)));
+ * }</pre>
+ *
+ * <p>Every operation throws {@link HelmException} if it fails. Changes return when the resources of
+ * the release are ready, unless their options say otherwise.
  */
 public interface Releases {
 
-  default Release install(Consumer<InstallRelease.Builder> spec) {
-    var request = InstallRelease.builder();
-    spec.accept(request);
-    return install(request.build());
+  /** Installs a chart as a new release. */
+  default Release install(String name, Chart chart) {
+    return install(name, chart, options -> {});
   }
 
-  Release install(InstallRelease request);
+  /** Installs a chart as a new release. */
+  Release install(String name, Chart chart, Consumer<? super InstallOptions> options);
 
-  default Release upgrade(Consumer<UpgradeRelease.Builder> spec) {
-    var request = UpgradeRelease.builder();
-    spec.accept(request);
-    return upgrade(request.build());
+  /** Changes a release to another chart, or to other values of the same one. */
+  default Release upgrade(String name, Chart chart) {
+    return upgrade(name, chart, options -> {});
   }
 
-  Release upgrade(UpgradeRelease request);
+  /** Changes a release to another chart, or to other values of the same one. */
+  Release upgrade(String name, Chart chart, Consumer<? super UpgradeOptions> options);
 
-  default UninstallReport uninstall(Consumer<UninstallRelease.Builder> spec) {
-    var request = UninstallRelease.builder();
-    spec.accept(request);
-    return uninstall(request.build());
+  /** Returns a release to its previous revision, which creates a new one. */
+  default Release rollback(String name) {
+    return rollback(name, options -> {});
   }
 
-  UninstallReport uninstall(UninstallRelease request);
+  /** Returns a release to an earlier revision, which creates a new one. */
+  Release rollback(String name, Consumer<? super RollbackOptions> options);
 
-  default Release status(Consumer<StatusRelease.Builder> spec) {
-    var request = StatusRelease.builder();
-    spec.accept(request);
-    return status(request.build());
+  /** Deletes a release and its resources. */
+  default Optional<ReleaseSummary> uninstall(String name) {
+    return uninstall(name, options -> {});
   }
 
-  Release status(StatusRelease request);
+  /**
+   * Deletes a release and its resources.
+   *
+   * @return the last state of the release, or nothing if it did not exist and the options have
+   *     {@link UninstallOptions#ignoreNotFound}
+   */
+  Optional<ReleaseSummary> uninstall(String name, Consumer<? super UninstallOptions> options);
 
-  default RollbackReport rollback(Consumer<RollbackRelease.Builder> spec) {
-    var request = RollbackRelease.builder();
-    spec.accept(request);
-    return rollback(request.build());
+  /** Returns the latest revision of a release. */
+  default Release get(String name) {
+    return get(name, options -> {});
   }
 
-  RollbackReport rollback(RollbackRelease request);
+  /** Returns a revision of a release. */
+  Release get(String name, Consumer<? super GetOptions> options);
 
-  default ListResult<HistoryEntry> history(Consumer<ReleaseHistory.Builder> spec) {
-    var request = ReleaseHistory.builder();
-    spec.accept(request);
-    return history(request.build());
+  /** Returns the values of a release merged into the defaults of its chart. */
+  default Map<String, @Nullable Object> computedValues(String name) {
+    return computedValues(name, options -> {});
   }
 
-  ListResult<HistoryEntry> history(ReleaseHistory request);
+  /** Returns the values of a revision merged into the defaults of its chart. */
+  Map<String, @Nullable Object> computedValues(String name, Consumer<? super GetOptions> options);
 
-  default ListResult<Release> list(Consumer<ListReleases.Builder> spec) {
-    var request = ListReleases.builder();
-    spec.accept(request);
-    return list(request.build());
+  /** Returns the revisions of a release, oldest first. */
+  default List<ReleaseSummary> history(String name) {
+    return history(name, options -> {});
   }
 
-  ListResult<Release> list(ListReleases request);
+  /** Returns the revisions of a release, oldest first. */
+  List<ReleaseSummary> history(String name, Consumer<? super HistoryOptions> options);
 
-  default TestResult test(Consumer<TestRelease.Builder> spec) {
-    var request = TestRelease.builder();
-    spec.accept(request);
-    return test(request.build());
+  /** Returns the latest revision of each release. */
+  default List<ReleaseSummary> list() {
+    return list(options -> {});
   }
 
-  TestResult test(TestRelease request);
+  /** Returns the latest revision of the releases that the options select. */
+  List<ReleaseSummary> list(Consumer<? super ListOptions> options);
 
-  default GetAllResult getAll(Consumer<GetRelease.Builder> spec) {
-    var request = GetRelease.builder();
-    spec.accept(request);
-    return getAll(request.build());
+  /** Runs the tests of a release. */
+  default List<TestRun> test(String name) {
+    return test(name, options -> {});
   }
 
-  GetAllResult getAll(GetRelease request);
-
-  default GetValuesResult getValues(Consumer<GetRelease.Builder> spec) {
-    var request = GetRelease.builder();
-    spec.accept(request);
-    return getValues(request.build());
-  }
-
-  GetValuesResult getValues(GetRelease request);
-
-  default GetManifestResult getManifest(Consumer<GetRelease.Builder> spec) {
-    var request = GetRelease.builder();
-    spec.accept(request);
-    return getManifest(request.build());
-  }
-
-  GetManifestResult getManifest(GetRelease request);
-
-  default GetHooksResult getHooks(Consumer<GetRelease.Builder> spec) {
-    var request = GetRelease.builder();
-    spec.accept(request);
-    return getHooks(request.build());
-  }
-
-  GetHooksResult getHooks(GetRelease request);
-
-  default GetNotesResult getNotes(Consumer<GetRelease.Builder> spec) {
-    var request = GetRelease.builder();
-    spec.accept(request);
-    return getNotes(request.build());
-  }
-
-  GetNotesResult getNotes(GetRelease request);
-
-  default GetMetadataResult getMetadata(Consumer<GetRelease.Builder> spec) {
-    var request = GetRelease.builder();
-    spec.accept(request);
-    return getMetadata(request.build());
-  }
-
-  GetMetadataResult getMetadata(GetRelease request);
+  /**
+   * Runs the tests of a release, up to the first one that fails.
+   *
+   * @return the tests that ran. A failed test is a result, not an exception.
+   */
+  List<TestRun> test(String name, Consumer<? super TestOptions> options);
 }

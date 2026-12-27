@@ -33,7 +33,7 @@ class UnresponsiveClusterTest {
       for (var i = 0; i <= Runtime.getRuntime().availableProcessors(); i++) {
         operations.add(
             Thread.startVirtualThread(
-                () -> assertThrows(HelmException.class, () -> helm.releases().list(b -> {}))));
+                () -> assertThrows(HelmException.class, () -> helm.releases().list())));
       }
       try (var _ = silent.accept()) {
         assertTrue(Thread.startVirtualThread(() -> {}).join(Duration.ofSeconds(5)));
@@ -50,7 +50,7 @@ class UnresponsiveClusterTest {
     closed.close();
 
     var helm = connect(closed);
-    var error = assertThrows(HelmException.class, () -> helm.releases().list(b -> {}));
+    var error = assertThrows(HelmException.class, () -> helm.releases().list());
 
     assertEquals(Reason.CLUSTER_UNREACHABLE, error.reason());
   }

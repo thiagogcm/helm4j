@@ -1,6 +1,7 @@
 package dev.nthings.helm4j.internal;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,6 +37,25 @@ public final class ModelSupport {
     return stripped;
   }
 
+  /** Makes a required path independent of the working directory. */
+  public static Path absolute(Path value, String field) {
+    return Objects.requireNonNull(value, field).toAbsolutePath().normalize();
+  }
+
+  public static Duration requirePositive(Duration value, String field) {
+    if (!value.isPositive()) {
+      throw new IllegalArgumentException(field + " must be positive");
+    }
+    return value;
+  }
+
+  public static int requirePositive(int value, String field) {
+    if (value <= 0) {
+      throw new IllegalArgumentException(field + " must be positive");
+    }
+    return value;
+  }
+
   public static <T> List<T> immutableListOrEmpty(@Nullable List<T> value) {
     if (value == null || value.isEmpty()) {
       return List.of();
@@ -47,12 +67,14 @@ public final class ModelSupport {
    * Copies chart values. Unlike {@link Map#copyOf}, this keeps {@code null}, which Helm uses to
    * remove a default value of the chart.
    */
+  public static Map<String, @Nullable Object> immutableValues(
+      Map<String, ? extends @Nullable Object> value) {
+    return Collections.unmodifiableMap(new LinkedHashMap<>(value));
+  }
+
   public static Map<String, @Nullable Object> immutableValuesOrEmpty(
       @Nullable Map<String, @Nullable Object> value) {
-    if (value == null || value.isEmpty()) {
-      return Map.of();
-    }
-    return Collections.unmodifiableMap(new LinkedHashMap<>(value));
+    return value == null ? Map.of() : immutableValues(value);
   }
 
   /** Strips the names and drops the blank and repeated ones. */

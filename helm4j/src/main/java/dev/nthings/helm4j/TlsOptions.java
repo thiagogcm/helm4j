@@ -1,78 +1,45 @@
 package dev.nthings.helm4j;
 
+import java.nio.file.Path;
+
 import dev.nthings.helm4j.internal.ModelSupport;
 
 import org.jspecify.annotations.Nullable;
 
 /**
- * Transport security for a chart repository or OCI registry: client certificate, CA, and the
- * insecure/plain-HTTP escape hatches. Use {@link #none()} for verified TLS over HTTPS.
+ * How to connect to a chart repository or an OCI registry. Without an option, Helm uses HTTPS and
+ * the certificate authorities of the system.
  */
-public record TlsOptions(
-    @Nullable String certificateFile,
-    @Nullable String keyFile,
-    @Nullable String certificateAuthorityFile,
-    boolean insecureSkipTlsVerification,
-    boolean plainHttp) {
+public final class TlsOptions {
 
-  private static final TlsOptions NONE = new TlsOptions(null, null, null, false, false);
+  private @Nullable Path certificateFile;
+  private @Nullable Path keyFile;
+  private @Nullable Path certificateAuthorityFile;
+  private boolean insecureSkipTlsVerification;
+  private boolean plainHttp;
 
-  public TlsOptions {
-    certificateFile = ModelSupport.normalizeBlankToNull(certificateFile);
-    keyFile = ModelSupport.normalizeBlankToNull(keyFile);
-    certificateAuthorityFile = ModelSupport.normalizeBlankToNull(certificateAuthorityFile);
+  /** Authenticates with a client certificate and its private key, both PEM files. */
+  public TlsOptions clientCertificate(Path certificateFile, Path keyFile) {
+    this.certificateFile = ModelSupport.absolute(certificateFile, "certificateFile");
+    this.keyFile = ModelSupport.absolute(keyFile, "keyFile");
+    return this;
   }
 
-  /** Default transport: system trust store, verified TLS, HTTPS. */
-  public static TlsOptions none() {
-    return NONE;
+  /** Trusts the certificate authorities in a PEM file instead of those of the system. */
+  public TlsOptions certificateAuthorityFile(Path file) {
+    certificateAuthorityFile = ModelSupport.absolute(file, "file");
+    return this;
   }
 
-  public static Builder builder() {
-    return new Builder();
+  /** Accepts any certificate of the server. Use it only for tests. */
+  public TlsOptions insecureSkipTlsVerification() {
+    insecureSkipTlsVerification = true;
+    return this;
   }
 
-  public static final class Builder {
-    private @Nullable String certificateFile;
-    private @Nullable String keyFile;
-    private @Nullable String certificateAuthorityFile;
-    private boolean insecureSkipTlsVerification;
-    private boolean plainHttp;
-
-    private Builder() {}
-
-    public Builder certificateFile(String value) {
-      this.certificateFile = value;
-      return this;
-    }
-
-    public Builder keyFile(String value) {
-      this.keyFile = value;
-      return this;
-    }
-
-    public Builder certificateAuthorityFile(String value) {
-      this.certificateAuthorityFile = value;
-      return this;
-    }
-
-    public Builder insecureSkipTlsVerification(boolean value) {
-      this.insecureSkipTlsVerification = value;
-      return this;
-    }
-
-    public Builder plainHttp(boolean value) {
-      this.plainHttp = value;
-      return this;
-    }
-
-    public TlsOptions build() {
-      return new TlsOptions(
-          certificateFile,
-          keyFile,
-          certificateAuthorityFile,
-          insecureSkipTlsVerification,
-          plainHttp);
-    }
+  /** Connects to an OCI registry without TLS. */
+  public TlsOptions plainHttp() {
+    plainHttp = true;
+    return this;
   }
 }

@@ -2,8 +2,9 @@ package dev.nthings.helm4j.samples;
 
 import java.util.Map;
 
-import dev.nthings.helm4j.chart.ChartRef;
+import dev.nthings.helm4j.chart.Chart;
 import dev.nthings.helm4j.chart.ShowMode;
+import dev.nthings.helm4j.chart.Values;
 import dev.nthings.helm4j.samples.support.SampleOutput;
 
 import org.slf4j.Logger;
@@ -37,7 +38,7 @@ public final class ChartSample implements Sample {
   public void run(SampleContext context) {
     var charts = context.helm().charts();
     var chartPath = context.chartPath();
-    var local = ChartRef.local(chartPath);
+    var local = Chart.local(chartPath);
 
     log.info("Showing chart metadata, values and readme for {}", chartPath);
     var chartSection = charts.show(ShowMode.CHART, local, b -> {});
@@ -71,7 +72,7 @@ public final class ChartSample implements Sample {
                     b.releaseName("render-only")
                         .chart(local)
                         .namespace(context.namespace())
-                        .values(Map.of("message", "rendered offline")));
+                        .values(Values.of(Map.of("message", "rendered offline"))));
     SampleOutput.printf("  manifest bytes=%d%n", template.manifest().length());
 
     log.info("Packaging chart");
