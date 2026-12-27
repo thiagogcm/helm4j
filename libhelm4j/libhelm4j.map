@@ -1,12 +1,6 @@
 # GNU linker version script for libhelm4j.so. It hides every symbol except the
-# functions that Java calls and those that the runtime of cgo looks up by name.
+# functions that Java calls.
 {
-    global:
-        helm4j_*;
-        crosscall2;
-        _cgo_*;
-        x_cgo_*;
-        _cgoexp_*;
-
+    global: helm4j_*;
     local: *;
 };
