@@ -2,6 +2,7 @@ package dev.nthings.helm4j.internal;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 
 import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility;
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
@@ -39,7 +40,7 @@ final class Json {
         .build();
   }
 
-  /** Writes a duration like Go does. */
+  /** Writes a duration like Go does. A longer one than Go can hold becomes the longest. */
   private static final class DurationSerializer extends StdSerializer<Duration> {
 
     DurationSerializer() {
@@ -48,7 +49,7 @@ final class Json {
 
     @Override
     public void serialize(Duration value, JsonGenerator json, SerializationContext context) {
-      json.writeString(value.toNanos() + "ns");
+      json.writeString(TimeUnit.NANOSECONDS.convert(value) + "ns");
     }
   }
 

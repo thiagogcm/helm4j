@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/thiagogcm/libhelm4j/internal/helm"
@@ -51,6 +52,31 @@ func TestLoginStoresCredentialsAndLogoutRemovesThem(t *testing.T) {
 	}
 	if stored, err := os.ReadFile(config); err != nil || strings.Contains(string(stored), host) {
 		t.Fatalf("expected credentials for %s to be gone, got %q (err=%v)", host, stored, err)
+	}
+}
+
+func TestConcurrentLoginsKeepAllCredentials(t *testing.T) {
+	helmtest.UseFiles(t)
+	hosts := make([]string, 10)
+	var logins sync.WaitGroup
+	for i := range hosts {
+		hosts[i] = newBasicAuthRegistry(t)
+		logins.Go(func() {
+			if err := Login(t.Context(), helmtest.Env(), LoginRequest{hosts[i], credentials, helm.TLS{PlainHTTP: true}}); err != nil {
+				t.Errorf("login: %v", err)
+			}
+		})
+	}
+	logins.Wait()
+
+	stored, err := os.ReadFile(helmtest.Env().Settings.RegistryConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range hosts {
+		if !strings.Contains(string(stored), host) {
+			t.Errorf("the credentials for %s are missing", host)
+		}
 	}
 }
 

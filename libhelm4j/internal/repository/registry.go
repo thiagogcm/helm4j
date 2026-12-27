@@ -16,7 +16,14 @@ type LoginRequest struct {
 }
 
 // Login checks credentials for an OCI registry and saves them.
-func Login(_ context.Context, env *helm.Env, request LoginRequest) error {
+func Login(ctx context.Context, env *helm.Env, request LoginRequest) error {
+	// The client of a registry reads all saved credentials when it is created, and
+	// writes its copy back.
+	unlock, err := lockFile(ctx, env.Settings.RegistryConfig)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	// Helm's own TLS login options panic on an unreadable certificate file, so the
 	// client is built with the TLS settings instead.
 	if err := env.ConnectRegistry(helm.RegistryOptions{TLS: request.Options}); err != nil {
@@ -35,7 +42,12 @@ type LogoutRequest struct {
 }
 
 // Logout deletes the saved credentials of an OCI registry.
-func Logout(_ context.Context, env *helm.Env, request LogoutRequest) error {
+func Logout(ctx context.Context, env *helm.Env, request LogoutRequest) error {
+	unlock, err := lockFile(ctx, env.Settings.RegistryConfig)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if err := env.ConnectRegistry(helm.RegistryOptions{}); err != nil {
 		return err
 	}

@@ -130,13 +130,18 @@ func allV1(releases []release.Releaser) ([]*releasev1.Release, error) {
 }
 
 // outcome converts the results of an action of Helm. Helm returns a release along
-// with some errors, which shows the state that a failure left behind.
+// with some errors, which shows the state that a failure left behind. A failure
+// before Helm stored the release left nothing behind.
 func outcome(rel release.Releaser, err error) (*Release, error) {
-	stored, unsupported := v1(rel)
+	result, unsupported := v1(rel)
 	if unsupported != nil {
 		return nil, cmp.Or(err, unsupported)
 	}
-	return Of(stored), err
+	if info := orZero(result.Info); err != nil &&
+		(info.Status.IsPending() || strings.HasPrefix(info.Description, "failed to render resource")) {
+		return nil, err
+	}
+	return Of(result), err
 }
 
 // current returns the latest revision of a release.
