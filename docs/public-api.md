@@ -4,7 +4,7 @@
 
 ```java
 var helm = HelmClient.create();
-var result = helm.charts().lint(b -> b.chartPath(chartPath).strict(true));
+var details = helm.charts().inspect(Chart.local(Path.of("charts/web")));
 ```
 
 ## Client settings
@@ -121,11 +121,11 @@ Chart.oci("oci://registry.example.com/charts/web", o -> o
     .credentials(new Credentials("robot", token)));
 ```
 
-| Subject      | Behavior                                                                                                                                                                                |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Version      | Without one, Helm takes the latest stable version. `includePreReleases()` also considers pre-releases, unless the version, tag, or digest already selects one                           |
-| Credentials  | Only the host of the chart gets them. Other hosts, such as the registries of its dependencies, use the login that `registries().login(...)` saved                                       |
-| Dependencies | `install`, `upgrade`, and `template` reject a chart that lacks a dependency it declares. `updateDependencies()`, or `dependencyUpdate(true)` for `template`, downloads the missing ones |
+| Subject      | Behavior                                                                                                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Version      | Without one, Helm takes the latest stable version. `includePreReleases()` also considers pre-releases, unless the version, tag, or digest already selects one |
+| Credentials  | Only the host of the chart gets them. Other hosts, such as the registries of its dependencies, use the login that `registries().login(...)` saved             |
+| Dependencies | `install`, `upgrade`, and `template` reject a chart that lacks a dependency it declares. The option `updateDependencies()` downloads the missing ones         |
 
 > [!WARNING]
 > `passCredentialsToAllHosts()` sends the credentials to every host that the chart names. Use it only for charts that you trust.
@@ -142,63 +142,87 @@ Values.file(Path.of("values.yaml")).and(Values.yaml(overrides)).and(Map.of("repl
 
 ### Chart operations
 
-The operations on charts, repositories, and registries take a request, either as a `Consumer<Builder>` or pre-built.
+None of these operations needs a cluster:
 
-| Method             | Request                            | Result                         |
-| ------------------ | ---------------------------------- | ------------------------------ |
-| `searchRepository` | `SearchCharts`                     | `ListResult<RepoChartSummary>` |
-| `searchHub`        | `SearchHub`                        | `ListResult<HubChartSummary>`  |
-| `show`             | `ShowMode`, `Chart`, `ShowRequest` | `ShowResult`                   |
-| `template`         | `TemplateRequest`                  | `TemplateResult`               |
-| `lint`             | `LintRequest`                      | `LintResult`                   |
-| `pull`             | `PullRequest`                      | `PullResult`                   |
-| `push`             | `PushRequest`                      | `PushResult`                   |
-| `packageChart`     | `PackageChartRequest`              | `PackageChartResult`           |
-| `dependency`       | `DependencyRequest`                | `DependencyResult`             |
+```java
+var charts = helm.charts();
 
-The rendered manifest of `template` includes hooks unless `disableHooks` is set. `dependency` performs `helm dependency list`.
+var report = charts.lint(directory, o -> o.strict().values(Map.of("replicaCount", 3)));
+var archive = charts.packageChart(directory, o -> o.version("1.4.0").destination(target));
+var pushed = charts.push(archive, "oci://registry.example.com/charts");
+
+helm.releases("apps").install("web", Chart.oci(pushed.reference()));
+```
+
+| Method                                   | Options                   | Result                                                                      |
+| ---------------------------------------- | ------------------------- | --------------------------------------------------------------------------- |
+| `inspect(chart)`                         | none                      | `ChartDetails`: metadata, dependencies, default values, readme, definitions |
+| `template(releaseName, chart, options)`  | `TemplateOptions`         | `RenderedChart`: manifest, hooks, notes                                     |
+| `lint(path, options)`                    | `LintOptions`             | `LintReport`                                                                |
+| `packageChart(directory, options)`       | `PackageOptions`          | `Path` of the archive                                                       |
+| `pull(chart, directory, options)`        | `PullOptions`             | `Path` of the archive or, with `unpack()`, of the chart directory           |
+| `push(archive, registry, options)`       | `PushOptions`             | `PushedChart`: reference, digest                                            |
+| `dependencies(directory)`                | none                      | `List<ChartDependency>`                                                     |
+| `updateDependencies(directory, options)` | `DependencyOptions`       | `List<ChartDependency>`                                                     |
+| `buildDependencies(directory, options)`  | `DependencyOptions`       | `List<ChartDependency>`                                                     |
+| `searchRepositories(keyword, options)`   | `RepositorySearchOptions` | `List<ChartSummary>`                                                        |
+| `searchHub(keyword, options)`            | `HubSearchOptions`        | `List<ChartSummary>`                                                        |
+
+- **Mistakes in a chart** are a result of `lint`, not an exception. Each `LintMessage` has a severity, a path in the chart, and a text.
+- **Dependencies** have a status: `PRESENT`, `MISSING`, or `WRONG_VERSION`. `updateDependencies` takes the latest versions that the chart allows and writes them to its lock file. `buildDependencies` takes the versions from that lock file.
+- **Searches** in repositories use the index files that the latest [update](#repositories) downloaded, and return the latest stable version of each chart unless an option says otherwise.
 
 ## Repositories
 
-| Method   | Request              | Result                              |
-| -------- | -------------------- | ----------------------------------- |
-| `add`    | `AddRepository`      | `AddRepositoryReport`               |
-| `update` | `UpdateRepositories` | `ListResult<RepositoryUpdateEntry>` |
-| `list`   | none                 | `ListResult<RepositorySummary>`     |
-| `remove` | `RemoveRepository`   | `ListResult<String>`                |
+```java
+var repositories = helm.repositories();
 
-`add` accepts a name that is already in use only with the same settings or with `forceUpdate(true)`. Helm4J and the Helm CLI share the repository file, and can change it at the same time.
+repositories.add("bitnami", "https://charts.bitnami.com/bitnami");
+for (var update : repositories.update()) {
+  if (!update.succeeded()) {
+    warn(update.name(), update.failure());
+  }
+}
+```
+
+| Method                    | Result                                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `add(name, url, options)` | Nothing. A name that is in use is a failure, unless the settings are the same or `AddRepositoryOptions` has `overwrite()` |
+| `list()`                  | `List<Repository>`                                                                                                        |
+| `update(names...)`        | `List<RepositoryUpdate>`, for every repository if there are no names                                                      |
+| `remove(names...)`        | Nothing. If one of the names does not exist, no repository is removed                                                     |
+
+Helm4J and the Helm CLI share the repository file, and can change it at the same time.
 
 ## Registries
 
-| Method   | Request          | Result           |
-| -------- | ---------------- | ---------------- |
-| `login`  | `RegistryLogin`  | `RegistryResult` |
-| `logout` | `RegistryLogout` | `RegistryResult` |
+```java
+helm.registries().login("registry.example.com", new Credentials("robot", token));
+```
+
+`login(host, credentials, tls)` checks the credentials and saves them for later operations. The last parameter configures `TlsOptions` and can be left out. `logout(host)` deletes the credentials.
+
+A single operation can also bring its own credentials, through the options of `Chart.oci` or `push`, which saves nothing.
 
 ## Version
 
 `helm.version()` returns the versions of `libhelm4j`, Helm, and Go as `VersionInfo`.
 
-## Results
-
-Methods return immutable records. Charts and repositories return lists as `ListResult<T>`, which implements `Iterable<T>` and also provides `size()`, `isEmpty()`, `stream()`, and `first()`.
-
 ## Failures
 
 An operation that fails throws `HelmException`. Its `reason()` tells what a program can react to:
 
-| Reason                  | Meaning                                                                      |
-| ----------------------- | ---------------------------------------------------------------------------- |
-| `RELEASE_NOT_FOUND`     | There is no release, or no revision, with the requested name or number       |
-| `RELEASE_EXISTS`        | An `install` named a release that exists                                     |
-| `OPERATION_IN_PROGRESS` | Another client is changing the same release                                  |
-| `TIMEOUT`               | The resources of a release did not become ready in time                      |
-| `CANCELLED`             | The calling thread was [interrupted](#interrupts-and-threads)                |
-| `CLUSTER_UNREACHABLE`   | The Kubernetes API server cannot be reached                                  |
-| `ACCESS_DENIED`         | The credentials for the cluster are missing or invalid, or lack a permission |
-| `RUNTIME_UNAVAILABLE`   | The native library is missing or does not fit the platform                   |
-| `OTHER`                 | Any other failure, which the message of Helm describes                       |
+| Reason                  | Meaning                                                                                                   |
+| ----------------------- | --------------------------------------------------------------------------------------------------------- |
+| `RELEASE_NOT_FOUND`     | There is no release, or no revision, with the requested name or number                                    |
+| `RELEASE_EXISTS`        | An `install` named a release that exists                                                                  |
+| `OPERATION_IN_PROGRESS` | Another client is changing the same release                                                               |
+| `TIMEOUT`               | The resources of a release did not become ready in time                                                   |
+| `CANCELLED`             | The calling thread was [interrupted](#interrupts-and-threads)                                             |
+| `CLUSTER_UNREACHABLE`   | The Kubernetes API server cannot be reached                                                               |
+| `ACCESS_DENIED`         | The credentials for the cluster, a repository, or a registry are missing or invalid, or lack a permission |
+| `RUNTIME_UNAVAILABLE`   | The native library is missing or does not fit the platform                                                |
+| `OTHER`                 | Any other failure, which the message of Helm describes                                                    |
 
 When a failed `install` or `upgrade` has already created a revision, `release()` returns it:
 

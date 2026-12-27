@@ -7,8 +7,8 @@ import dev.nthings.helm4j.release.Release;
 /**
  * The sample suite's curated result channel.
  *
- * <p>Everything a sample wants the reader to <em>see</em> — rendered manifests, release details,
- * search hits — is printed here on {@code System.out}. Operational narration (which step is running,
+ * <p>Everything a sample wants the reader to <em>see</em>, such as manifests, release details, and
+ * search hits, is printed here on {@code System.out}. Operational narration (which step is running,
  * why it failed) goes through SLF4J instead. Confining all {@code System.out} to this one class
  * makes that split explicit and easy to verify.
  */
@@ -43,13 +43,5 @@ public final class SampleOutput {
       return "  <empty>";
     }
     return text.lines().map(line -> "  | " + line).collect(Collectors.joining("\n"));
-  }
-
-  /** First of two strings that is non-null and non-empty, otherwise {@code ""}. */
-  public static String firstNonEmpty(String a, String b) {
-    if (a != null && !a.isEmpty()) {
-      return a;
-    }
-    return b == null ? "" : b;
   }
 }

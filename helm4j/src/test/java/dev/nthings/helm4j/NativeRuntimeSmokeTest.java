@@ -3,16 +3,13 @@ package dev.nthings.helm4j;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
 import dev.nthings.helm4j.chart.Chart;
-import dev.nthings.helm4j.chart.DependencyRequest;
-import dev.nthings.helm4j.chart.LintRequest;
-import dev.nthings.helm4j.chart.PackageChartRequest;
-import dev.nthings.helm4j.chart.ShowMode;
-import dev.nthings.helm4j.chart.ShowRequest;
-import dev.nthings.helm4j.chart.TemplateRequest;
-import dev.nthings.helm4j.chart.Values;
+import dev.nthings.helm4j.chart.ChartDependency;
+import dev.nthings.helm4j.chart.ChartMetadata;
+import dev.nthings.helm4j.chart.LintMessage;
 import dev.nthings.helm4j.release.DryRunMode;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -22,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -78,34 +76,47 @@ class NativeRuntimeSmokeTest {
   }
 
   @Test
-  void showsChartMetadataWithHelmFieldNames() {
-    var result =
-        helm.charts().show(ShowMode.ALL, Chart.local(chart), ShowRequest.builder().build());
+  void inspectsAChart() throws IOException {
+    Files.writeString(
+        chart.resolve("Chart.yaml"),
+        """
+        apiVersion: v2
+        name: demo
+        version: 1.2.3
+        appVersion: "4.5.6"
+        type: library
+        maintainers: [{name: Ada, email: ada@example.com}]
+        dependencies:
+          - {name: cache, version: ^1.0.0, repository: "https://example.com", alias: store}
+        """);
 
-    assertTrue(result.metadataYaml().contains("appVersion: 4.5.6"), result::metadataYaml);
-    assertEquals("size: 1", result.valuesYaml().strip());
+    var details = helm.charts().inspect(Chart.local(chart));
+
+    var metadata = details.metadata();
+    assertEquals("4.5.6", metadata.appVersion());
+    assertEquals(ChartMetadata.Type.LIBRARY, metadata.type());
+    assertEquals(
+        List.of(new ChartMetadata.Maintainer("Ada", "ada@example.com", "")),
+        metadata.maintainers());
+    assertEquals("size: 1", details.values().strip());
+    var dependency = details.dependencies().getFirst();
+    assertEquals("store", dependency.alias());
+    assertEquals(ChartDependency.Status.MISSING, dependency.status());
   }
 
   @Test
   void rendersLargeIntegersWithoutScientificNotation() {
-    var request =
-        TemplateRequest.builder()
-            .releaseName("demo")
-            .chart(Chart.local(chart))
-            .values(Values.of(Map.of("size", 9_007_199_254_740_993L)))
-            .build();
+    var values = Map.of("size", 9_007_199_254_740_993L);
 
-    var manifest = helm.charts().template(request).manifest();
+    var manifest =
+        helm.charts().template("demo", Chart.local(chart), o -> o.values(values)).manifest();
 
     assertTrue(manifest.contains("size: \"9007199254740993\""), manifest);
   }
 
   @Test
   void resolvesTheNamespaceWhenTheRequestHasNone() {
-    var rendered =
-        helm.charts()
-            .template(
-                TemplateRequest.builder().releaseName("demo").chart(Chart.local(chart)).build());
+    var rendered = helm.charts().template("demo", Chart.local(chart));
 
     var installed =
         helm.releases().install("demo", Chart.local(chart), o -> o.dryRun(DryRunMode.CLIENT));
@@ -115,17 +126,25 @@ class NativeRuntimeSmokeTest {
   }
 
   @Test
-  void lintsPackagesAndListsDependencies() {
-    var charts = helm.charts();
+  void reportsMistakesInAChart() throws IOException {
+    Files.writeString(chart.resolve("templates/configmap.yaml"), "{{ .Values.missing.key }}");
 
-    var lint = charts.lint(LintRequest.builder().chartPath(chart).build());
-    var archive =
-        charts.packageChart(
-            PackageChartRequest.builder().chartPath(chart).destination(directory).build());
-    var dependencies = charts.dependency(DependencyRequest.builder().chartPath(chart).build());
+    var report = helm.charts().lint(chart);
 
-    assertEquals(0, lint.chartsFailed());
-    assertEquals(directory.resolve("demo-1.2.3.tgz").toString(), archive.path());
-    assertTrue(dependencies.output().contains("no dependencies"), dependencies::output);
+    assertFalse(report.passed());
+    var error =
+        report.messages().stream()
+            .filter(message -> message.severity() == LintMessage.Severity.ERROR)
+            .findFirst()
+            .orElseThrow();
+    assertTrue(error.message().contains("nil pointer"), error::message);
+  }
+
+  @Test
+  void packagesAChart() {
+    var archive = helm.charts().packageChart(chart, o -> o.destination(directory));
+
+    assertEquals(directory.resolve("demo-1.2.3.tgz"), archive);
+    assertEquals("1.2.3", helm.charts().inspect(Chart.local(archive)).metadata().version());
   }
 }

@@ -102,6 +102,16 @@ func Env() *helm.Env {
 	return helm.New(helm.ClientOptions{}, slog.DiscardHandler)
 }
 
+// UseFiles points Helm at an empty configuration of repositories and registries.
+func UseFiles(t *testing.T) {
+	t.Helper()
+	directory := t.TempDir()
+	t.Setenv("HELM_REPOSITORY_CONFIG", filepath.Join(directory, "repositories.yaml"))
+	t.Setenv("HELM_REPOSITORY_CACHE", filepath.Join(directory, "repository"))
+	t.Setenv("HELM_CONTENT_CACHE", filepath.Join(directory, "content"))
+	t.Setenv("HELM_REGISTRY_CONFIG", filepath.Join(directory, "registry.json"))
+}
+
 // Release returns a revision of a release for [Store].
 func Release(name string, revision int, status common.Status) *release.Release {
 	return &release.Release{

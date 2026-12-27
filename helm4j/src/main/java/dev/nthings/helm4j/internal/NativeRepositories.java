@@ -2,62 +2,53 @@ package dev.nthings.helm4j.internal;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
-import dev.nthings.helm4j.ListResult;
-import dev.nthings.helm4j.repository.AddRepository;
-import dev.nthings.helm4j.repository.AddRepositoryReport;
-import dev.nthings.helm4j.repository.RemoveRepository;
+import dev.nthings.helm4j.repository.AddRepositoryOptions;
 import dev.nthings.helm4j.repository.Repositories;
-import dev.nthings.helm4j.repository.RepositorySummary;
-import dev.nthings.helm4j.repository.RepositoryUpdateEntry;
-import dev.nthings.helm4j.repository.UpdateRepositories;
+import dev.nthings.helm4j.repository.Repository;
+import dev.nthings.helm4j.repository.RepositoryUpdate;
 
 /** Manages the chart repositories of a client. */
 record NativeRepositories(HelmCalls calls) implements Repositories {
 
   @Override
-  public AddRepositoryReport add(AddRepository request) {
-    Objects.requireNonNull(request.name(), "name");
-    Objects.requireNonNull(request.url(), "url");
-    var response =
-        calls.call("repository.add", NativeOptions.repoAdd(request), RepositoryPayload.class);
-    return new AddRepositoryReport(response.name(), response.url());
+  public void add(String name, String url, Consumer<? super AddRepositoryOptions> options) {
+    var request =
+        Map.of(
+            "name",
+            ModelSupport.requireNonBlank(name, "name"),
+            "url",
+            ModelSupport.requireNonBlank(url, "url"),
+            "options",
+            ModelSupport.configure(new AddRepositoryOptions(), options));
+    calls.run("repository.add", request);
   }
 
   @Override
-  public ListResult<RepositoryUpdateEntry> update(UpdateRepositories request) {
-    var response =
-        calls.call("repository.update", NativeOptions.repoUpdate(request), UpdatePayload.class);
-    return ListResult.of(
-        response.repositories().stream()
-            .map(entry -> new RepositoryUpdateEntry(entry.name(), entry.status()))
-            .toList());
+  public List<Repository> list() {
+    return calls.list("repository.list", Map.of(), Repository.class);
   }
 
   @Override
-  public ListResult<RepositorySummary> list() {
-    var response = calls.call("repository.list", Map.of(), ListPayload.class);
-    return ListResult.of(
-        response.repositories().stream()
-            .map(entry -> new RepositorySummary(entry.name(), entry.url()))
-            .toList());
+  public List<RepositoryUpdate> update(String... names) {
+    return calls.list(
+        "repository.update", Map.of("names", distinct(names)), RepositoryUpdate.class);
   }
 
   @Override
-  public ListResult<String> remove(RemoveRepository request) {
-    var response =
-        calls.call("repository.remove", NativeOptions.repoRemove(request), RemovePayload.class);
-    return ListResult.of(response.removed());
+  public void remove(String... names) {
+    if (names.length == 0) {
+      throw new IllegalArgumentException("names must not be empty");
+    }
+    calls.run("repository.remove", Map.of("names", distinct(names)));
   }
 
-  private record RepositoryPayload(String name, String url) {}
-
-  private record UpdatePayload(List<UpdateEntryPayload> repositories) {}
-
-  private record UpdateEntryPayload(String name, String status) {}
-
-  private record ListPayload(List<RepositoryPayload> repositories) {}
-
-  private record RemovePayload(List<String> removed) {}
+  private static List<String> distinct(String... names) {
+    return Stream.of(names)
+        .map(name -> ModelSupport.requireNonBlank(name, "name"))
+        .distinct()
+        .toList();
+  }
 }

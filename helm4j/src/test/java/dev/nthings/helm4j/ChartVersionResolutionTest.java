@@ -12,12 +12,7 @@ import com.sun.net.httpserver.SimpleFileServer;
 import com.sun.net.httpserver.SimpleFileServer.OutputLevel;
 
 import dev.nthings.helm4j.chart.Chart;
-import dev.nthings.helm4j.chart.PackageChartRequest;
-import dev.nthings.helm4j.chart.PullRequest;
 import dev.nthings.helm4j.chart.RepositoryChartOptions;
-import dev.nthings.helm4j.chart.ShowMode;
-import dev.nthings.helm4j.chart.ShowRequest;
-import dev.nthings.helm4j.chart.TemplateRequest;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -74,13 +69,7 @@ class ChartVersionResolutionTest {
 
     var repository = Files.createDirectory(directory.resolve("repository"));
     for (var version : new String[] {STABLE, PRE_RELEASE}) {
-      helm.charts()
-          .packageChart(
-              PackageChartRequest.builder()
-                  .chartPath(chart)
-                  .version(version)
-                  .destination(repository)
-                  .build());
+      helm.charts().packageChart(chart, o -> o.version(version).destination(repository));
     }
     Files.writeString(
         repository.resolve("index.yaml"),
@@ -115,37 +104,33 @@ class ChartVersionResolutionTest {
   }
 
   @Test
-  void skipsPreReleasesByDefault() throws IOException {
+  void skipsPreReleasesByDefault() {
     assertResolves(STABLE, options -> {});
   }
 
   @Test
-  void includesPreReleasesOnRequest() throws IOException {
+  void includesPreReleasesOnRequest() {
     assertResolves(PRE_RELEASE, options -> options.includePreReleases());
   }
 
   @Test
-  void prefersThePinnedVersionOverPreReleases() throws IOException {
+  void prefersThePinnedVersionOverPreReleases() {
     assertResolves(STABLE, options -> options.version(STABLE).includePreReleases());
   }
 
-  private void assertResolves(String version, Consumer<RepositoryChartOptions> options)
-      throws IOException {
+  private void assertResolves(String version, Consumer<RepositoryChartOptions> options) {
     var charts = helm.charts();
     var url = "http://127.0.0.1:" + server.getAddress().getPort();
     var chart = Chart.repository("demo", options.andThen(o -> o.repositoryUrl(url)));
-    var downloads = Files.createDirectory(directory.resolve("downloads"));
+    var downloads = directory.resolve("downloads");
 
-    var shown = charts.show(ShowMode.CHART, chart, ShowRequest.builder().build());
-    var rendered =
-        charts.template(TemplateRequest.builder().releaseName("demo").chart(chart).build());
-    charts.pull(PullRequest.builder().chart(chart).destinationDirectory(downloads).build());
+    var details = charts.inspect(chart);
+    var rendered = charts.template("demo", chart);
+    var archive = charts.pull(chart, downloads);
 
-    assertTrue(shown.metadataYaml().contains("version: " + version), shown::metadataYaml);
+    assertEquals(version, details.metadata().version());
     assertTrue(rendered.manifest().contains("version: \"" + version + "\""), rendered::manifest);
-    try (var files = Files.list(downloads)) {
-      assertEquals(
-          "demo-" + version + ".tgz", files.findFirst().orElseThrow().getFileName().toString());
-    }
+    assertEquals(downloads.resolve("demo-" + version + ".tgz"), archive);
+    assertTrue(Files.isRegularFile(archive));
   }
 }

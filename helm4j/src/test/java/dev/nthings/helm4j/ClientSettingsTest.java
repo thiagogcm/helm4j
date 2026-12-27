@@ -6,12 +6,16 @@ import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import com.sun.net.httpserver.HttpServer;
 
+import dev.nthings.helm4j.HelmException.Reason;
 import dev.nthings.helm4j.chart.Chart;
 import dev.nthings.helm4j.release.DryRunMode;
-import dev.nthings.helm4j.repository.RepositorySummary;
+import dev.nthings.helm4j.repository.Repository;
+import dev.nthings.helm4j.repository.RepositoryUpdate;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -21,11 +25,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Runs clients with different settings next to each other, against loopback servers. */
 @DisplayName("Client settings (requires libhelm4j.so)")
 class ClientSettingsTest {
+
+  private static final Credentials CREDENTIALS = new Credentials("robot", "s3cret");
 
   @TempDir Path directory;
 
@@ -78,14 +86,12 @@ class ClientSettingsTest {
 
     var helm = clientIn("first");
     var otherHelm = clientIn("second");
-    helm.repositories().add(b -> b.name("mine").url("http://" + host()));
-    otherHelm.repositories().add(b -> b.name("other").url("http://" + host()));
+    helm.repositories().add("mine", url());
+    otherHelm.repositories().add("other", url());
 
-    assertEquals(List.of("mine"), repositories(helm));
-    assertEquals(List.of("other"), repositories(otherHelm));
-    assertEquals(
-        "mine/demo",
-        helm.charts().searchRepository(b -> b.keyword("demo")).first().orElseThrow().name());
+    assertEquals(List.of(new Repository("mine", url())), helm.repositories().list());
+    assertEquals(List.of(new Repository("other", url())), otherHelm.repositories().list());
+    assertEquals("mine/demo", helm.charts().searchRepositories("demo").getFirst().name());
   }
 
   @Test
@@ -93,34 +99,74 @@ class ClientSettingsTest {
     respond("/v2/", "{}");
 
     var helm = clientIn("first");
-    helm.registries()
-        .login(b ->
-            b.hostname(host())
-                .credentials(new Credentials("robot", "s3cret"))
-                .tls(TlsOptions::plainHttp));
+    helm.registries().login(host(), CREDENTIALS, TlsOptions::plainHttp);
 
-    var logins = Files.readString(directory.resolve("first/registry/config.json"));
-    assertTrue(logins.contains(host()), logins);
+    var logins = directory.resolve("first/registry/config.json");
+    assertTrue(Files.readString(logins).contains(host()));
+
+    helm.registries().logout(host());
+
+    assertFalse(Files.readString(logins).contains(host()));
+  }
+
+  @Test
+  void reportsRejectedCredentials() {
+    respond("/", 401, "");
+    var helm = clientIn("first");
+
+    var repository =
+        assertThrows(
+            HelmException.class,
+            () -> helm.repositories().add("mine", url(), o -> o.credentials(CREDENTIALS)));
+    var registry =
+        assertThrows(
+            HelmException.class,
+            () -> helm.registries().login(host(), CREDENTIALS, TlsOptions::plainHttp));
+
+    assertEquals(Reason.ACCESS_DENIED, repository.reason());
+    assertEquals(Reason.ACCESS_DENIED, registry.reason());
+    assertEquals(List.of(), helm.repositories().list());
+  }
+
+  @Test
+  void reportsTheOutcomeOfAnUpdateForEachRepository() {
+    respond("/good/index.yaml", "{apiVersion: v1, entries: {}}");
+    respond("/gone/index.yaml", "{apiVersion: v1, entries: {}}");
+    var repositories = clientIn("first").repositories();
+    repositories.add("good", url() + "/good");
+    repositories.add("gone", url() + "/gone");
+    server.removeContext("/gone/index.yaml");
+
+    var updates = repositories.update();
+
+    var outcomes =
+        updates.stream()
+            .collect(Collectors.toMap(RepositoryUpdate::name, RepositoryUpdate::succeeded));
+    assertEquals(Map.of("good", true, "gone", false), outcomes);
   }
 
   private HelmClient clientIn(String name) {
     return HelmClient.create(b -> b.files(HelmFiles.in(directory.resolve(name))));
   }
 
-  private static List<String> repositories(HelmClient helm) {
-    return helm.repositories().list().stream().map(RepositorySummary::name).toList();
-  }
-
   private String host() {
     return "127.0.0.1:" + server.getAddress().getPort();
   }
 
+  private String url() {
+    return "http://" + host();
+  }
+
   private void respond(String path, String body) {
+    respond(path, 200, body);
+  }
+
+  private void respond(String path, int status, String body) {
     server.createContext(
         path,
         exchange -> {
           try (exchange) {
-            exchange.sendResponseHeaders(200, body.length());
+            exchange.sendResponseHeaders(status, body.length());
             exchange.getResponseBody().write(body.getBytes());
           }
         });

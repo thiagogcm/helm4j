@@ -6,8 +6,6 @@ import java.nio.file.Path;
 import java.util.HashMap;
 
 import dev.nthings.helm4j.chart.Chart;
-import dev.nthings.helm4j.chart.TemplateRequest;
-import dev.nthings.helm4j.chart.Values;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
@@ -54,14 +52,7 @@ class ChartValuesTest {
     values.put("removed", null);
 
     var manifest =
-        helm.charts()
-            .template(
-                TemplateRequest.builder()
-                    .releaseName("demo")
-                    .chart(Chart.local(chart))
-                    .values(Values.of(values))
-                    .build())
-            .manifest();
+        helm.charts().template("demo", Chart.local(chart), o -> o.values(values)).manifest();
 
     assertTrue(manifest.contains("values: '{\"kept\":2}'"), manifest);
   }

@@ -1,81 +1,135 @@
 package dev.nthings.helm4j.chart;
 
+import java.nio.file.Path;
+import java.util.List;
 import java.util.function.Consumer;
 
-import dev.nthings.helm4j.ListResult;
+import dev.nthings.helm4j.HelmException;
 
-/** Chart namespace: search, show, render, package, transfer, lint. */
+/**
+ * The operations on charts.
+ *
+ * <pre>{@code
+ * var details = helm.charts().inspect(Chart.repository("bitnami/nginx"));
+ * var rendered = helm.charts().template("web", Chart.local(directory), o -> o
+ *     .values(Map.of("replicaCount", 3)));
+ * }</pre>
+ *
+ * <p>Every operation throws {@link HelmException} if it fails. None of them needs a cluster.
+ */
 public interface Charts {
 
-  default ListResult<RepoChartSummary> searchRepository(Consumer<SearchCharts.Builder> spec) {
-    var request = SearchCharts.builder();
-    spec.accept(request);
-    return searchRepository(request.build());
+  /** Reads the metadata, the default values, the readme, and the definitions in a chart. */
+  ChartDetails inspect(Chart chart);
+
+  /** Renders the resources that an installation would create. */
+  default RenderedChart template(String releaseName, Chart chart) {
+    return template(releaseName, chart, options -> {});
   }
 
-  ListResult<RepoChartSummary> searchRepository(SearchCharts request);
+  /** Renders the resources that an installation would create. */
+  RenderedChart template(
+      String releaseName, Chart chart, Consumer<? super TemplateOptions> options);
 
-  default ListResult<HubChartSummary> searchHub(Consumer<SearchHub.Builder> spec) {
-    var request = SearchHub.builder();
-    spec.accept(request);
-    return searchHub(request.build());
+  /** Checks a chart directory or a packaged chart for mistakes. */
+  default LintReport lint(Path chart) {
+    return lint(chart, options -> {});
   }
 
-  ListResult<HubChartSummary> searchHub(SearchHub request);
+  /**
+   * Checks a chart directory or a packaged chart for mistakes.
+   *
+   * @return the findings. A chart with mistakes is a result, not an exception.
+   */
+  LintReport lint(Path chart, Consumer<? super LintOptions> options);
 
-  default ShowResult show(ShowMode mode, Chart chart, Consumer<ShowRequest.Builder> spec) {
-    var request = ShowRequest.builder();
-    spec.accept(request);
-    return show(mode, chart, request.build());
+  /** Packages a chart directory into the working directory. */
+  default Path packageChart(Path directory) {
+    return packageChart(directory, options -> {});
   }
 
-  ShowResult show(ShowMode mode, Chart chart, ShowRequest request);
+  /**
+   * Packages a chart directory.
+   *
+   * @return the archive
+   */
+  Path packageChart(Path directory, Consumer<? super PackageOptions> options);
 
-  default TemplateResult template(Consumer<TemplateRequest.Builder> spec) {
-    var request = TemplateRequest.builder();
-    spec.accept(request);
-    return template(request.build());
+  /** Downloads a chart into a directory, which it creates if necessary. */
+  default Path pull(Chart chart, Path directory) {
+    return pull(chart, directory, options -> {});
   }
 
-  TemplateResult template(TemplateRequest request);
+  /**
+   * Downloads a chart into a directory, which it creates if necessary.
+   *
+   * @return the archive or, with {@link PullOptions#unpack}, the chart directory
+   */
+  Path pull(Chart chart, Path directory, Consumer<? super PullOptions> options);
 
-  default LintResult lint(Consumer<LintRequest.Builder> spec) {
-    var request = LintRequest.builder();
-    spec.accept(request);
-    return lint(request.build());
+  /** Uploads a packaged chart to an OCI registry. */
+  default PushedChart push(Path archive, String registry) {
+    return push(archive, registry, options -> {});
   }
 
-  LintResult lint(LintRequest request);
+  /**
+   * Uploads a packaged chart to an OCI registry.
+   *
+   * @param registry where to put the chart, without its name, such as {@code
+   *     oci://registry.example.com/charts}
+   */
+  PushedChart push(Path archive, String registry, Consumer<? super PushOptions> options);
 
-  default PullResult pull(Consumer<PullRequest.Builder> spec) {
-    var request = PullRequest.builder();
-    spec.accept(request);
-    return pull(request.build());
+  /** Returns the dependencies that a chart directory declares, and whether it holds them. */
+  default List<ChartDependency> dependencies(Path directory) {
+    return inspect(Chart.local(directory)).dependencies();
   }
 
-  PullResult pull(PullRequest request);
-
-  default PushResult push(Consumer<PushRequest.Builder> spec) {
-    var request = PushRequest.builder();
-    spec.accept(request);
-    return push(request.build());
+  /** Downloads the latest dependencies that a chart allows, and writes its lock file. */
+  default List<ChartDependency> updateDependencies(Path directory) {
+    return updateDependencies(directory, options -> {});
   }
 
-  PushResult push(PushRequest request);
+  /** Downloads the latest dependencies that a chart allows, and writes its lock file. */
+  List<ChartDependency> updateDependencies(
+      Path directory, Consumer<? super DependencyOptions> options);
 
-  default PackageChartResult packageChart(Consumer<PackageChartRequest.Builder> spec) {
-    var request = PackageChartRequest.builder();
-    spec.accept(request);
-    return packageChart(request.build());
+  /**
+   * Downloads the dependencies that the lock file of a chart names. Without a lock file, it does
+   * the same as {@link #updateDependencies(Path)}.
+   */
+  default List<ChartDependency> buildDependencies(Path directory) {
+    return buildDependencies(directory, options -> {});
   }
 
-  PackageChartResult packageChart(PackageChartRequest request);
+  /**
+   * Downloads the dependencies that the lock file of a chart names. Without a lock file, it does
+   * the same as {@link #updateDependencies(Path, Consumer)}.
+   */
+  List<ChartDependency> buildDependencies(
+      Path directory, Consumer<? super DependencyOptions> options);
 
-  default DependencyResult dependency(Consumer<DependencyRequest.Builder> spec) {
-    var request = DependencyRequest.builder();
-    spec.accept(request);
-    return dependency(request.build());
+  /** Finds the latest stable version of charts in the repositories that Helm knows by name. */
+  default List<ChartSummary> searchRepositories(String keyword) {
+    return searchRepositories(keyword, options -> {});
   }
 
-  DependencyResult dependency(DependencyRequest request);
+  /**
+   * Finds charts in the repositories that Helm knows by name. It searches the indexes that the
+   * latest update of the repositories downloaded.
+   *
+   * @param keyword a part of the name, the description, or a keyword of the chart. An empty text
+   *     finds every chart.
+   * @return the best match first
+   */
+  List<ChartSummary> searchRepositories(
+      String keyword, Consumer<? super RepositorySearchOptions> options);
+
+  /** Finds charts on <a href="https://artifacthub.io">Artifact Hub</a>. */
+  default List<ChartSummary> searchHub(String keyword) {
+    return searchHub(keyword, options -> {});
+  }
+
+  /** Finds charts on <a href="https://artifacthub.io">Artifact Hub</a> or another hub. */
+  List<ChartSummary> searchHub(String keyword, Consumer<? super HubSearchOptions> options);
 }

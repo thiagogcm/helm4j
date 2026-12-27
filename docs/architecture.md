@@ -39,13 +39,14 @@ The Java module exports four packages:
 
 The operations of `libhelm4j` are in Go packages below `internal`:
 
-| Package                              | Responsibility                                                                    |
-| ------------------------------------ | --------------------------------------------------------------------------------- |
-| `rpc`                                | The [call](#native-call-path): JSON, log lines, cancellation, and failure reasons |
-| `helm`                               | The connection to the cluster, registries, and files, and how to fetch a chart    |
-| `release`                            | Operations on releases                                                            |
-| One package for each other operation | Operations on charts, repositories, and registries                                |
-| `helmtest`                           | An API server and charts for tests                                                |
+| Package      | Responsibility                                                                    |
+| ------------ | --------------------------------------------------------------------------------- |
+| `rpc`        | The [call](#native-call-path): JSON, log lines, cancellation, and failure reasons |
+| `helm`       | The connection to the cluster, registries, and files, and how to fetch a chart    |
+| `release`    | Operations on releases                                                            |
+| `chart`      | Operations on charts                                                              |
+| `repository` | Operations on repositories and registries                                         |
+| `helmtest`   | An API server and charts for tests                                                |
 
 ## Native call path
 
@@ -79,7 +80,7 @@ The two documents have these members:
 | Request  | `client`  | The [settings of the client](#client-settings)                                             |
 | Request  | `debug`   | Whether Java wants log lines below a warning                                               |
 | Request  | `request` | The request of the operation, such as the name of a release, a chart, and the options      |
-| Response | `result`  | The result of the operation                                                                |
+| Response | `result`  | The result of the operation, if it has one                                                 |
 | Response | `failure` | The reason, the message, and the release that the failure left behind, instead of a result |
 | Response | `log`     | The log lines of Helm for this call, which Java passes to its logger                       |
 

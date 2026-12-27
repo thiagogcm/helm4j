@@ -1,7 +1,7 @@
 ---
 title: "Helm4j"
 description: "Experimental Java API for managing Helm 4 charts and releases"
-tags: [ "Java", "Helm", "Kubernetes" ]
+tags: ["Java", "Helm", "Kubernetes"]
 ---
 
 ## What it does
@@ -12,7 +12,7 @@ The API covers:
 
 - installing, upgrading, rolling back, testing, listing, and uninstalling releases;
 - reading release values, manifests, hooks, notes, and metadata;
-- searching, inspecting, templating, linting, pulling, pushing, and packaging charts;
+- searching, inspecting, rendering, linting, packaging, pulling, and pushing charts, and updating their dependencies;
 - managing chart repositories and OCI registry sessions; and
 - checking the active Helm version.
 
@@ -33,5 +33,4 @@ Helm4j is experimental and has not been thoroughly tested. Its API, behavior, an
 - Artifacts are not published and must currently be built from source.
 - The native library supports Linux only and requires Java 25+.
 - Compatibility currently targets Helm v4.
-- Chart dependency support is limited to listing dependencies.
 - Chart creation and verification, repository indexing, and Helm plugins are not exposed.

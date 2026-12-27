@@ -4,13 +4,13 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
 
-/** Shared value normalization and immutable copy helpers for SDK records. */
+/** Checks and copies the arguments of the public API. */
 public final class ModelSupport {
 
   private ModelSupport() {}
@@ -56,13 +56,6 @@ public final class ModelSupport {
     return value;
   }
 
-  public static <T> List<T> immutableListOrEmpty(@Nullable List<T> value) {
-    if (value == null || value.isEmpty()) {
-      return List.of();
-    }
-    return List.copyOf(value);
-  }
-
   /**
    * Copies chart values. Unlike {@link Map#copyOf}, this keeps {@code null}, which Helm uses to
    * remove a default value of the chart.
@@ -72,27 +65,18 @@ public final class ModelSupport {
     return Collections.unmodifiableMap(new LinkedHashMap<>(value));
   }
 
-  public static Map<String, @Nullable Object> immutableValuesOrEmpty(
-      @Nullable Map<String, @Nullable Object> value) {
-    return value == null ? Map.of() : immutableValues(value);
+  /** Lets the caller of an operation change its options. */
+  public static <T> T configure(T options, Consumer<? super T> configure) {
+    configure.accept(options);
+    return options;
   }
 
-  /** Strips the names and drops the blank and repeated ones. */
-  public static List<String> normalizeNames(@Nullable List<String> value) {
-    if (value == null) {
-      return List.of();
+  /** Validates the address of an OCI registry or of a chart in it. */
+  public static String requireOci(String value, String field) {
+    var checked = requireNonBlank(value, field);
+    if (!checked.startsWith("oci://")) {
+      throw new IllegalArgumentException(field + " must start with 'oci://'");
     }
-    return value.stream()
-        .filter(name -> name != null && !name.isBlank())
-        .map(String::strip)
-        .distinct()
-        .toList();
-  }
-
-  public static <T> Map<String, T> immutableMapOrEmpty(@Nullable Map<String, T> value) {
-    if (value == null || value.isEmpty()) {
-      return Map.of();
-    }
-    return Map.copyOf(value);
+    return checked;
   }
 }

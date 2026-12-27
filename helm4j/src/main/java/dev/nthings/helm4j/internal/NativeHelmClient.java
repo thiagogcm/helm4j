@@ -21,7 +21,7 @@ public final class NativeHelmClient implements HelmClient {
 
   public NativeHelmClient(
       @Nullable ClusterConnection cluster, @Nullable ReleaseStorage storage, HelmFiles files) {
-    calls = new HelmCalls(NativeLibrary.get(), NativeOptions.client(cluster, storage, files));
+    calls = new HelmCalls(NativeLibrary.get(), ClientSettings.of(cluster, storage, files));
   }
 
   @Override

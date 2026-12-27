@@ -1,39 +1,45 @@
 package dev.nthings.helm4j.repository;
 
+import java.util.List;
 import java.util.function.Consumer;
 
-import dev.nthings.helm4j.ListResult;
+import dev.nthings.helm4j.HelmException;
 
 /**
- * Repositories namespace: add/update/list/remove Helm chart repositories. OCI registry login lives
- * on {@code helm.registries()}.
+ * The chart repositories that Helm knows by name.
+ *
+ * <pre>{@code
+ * helm.repositories().add("bitnami", "https://charts.bitnami.com/bitnami");
+ * helm.releases("apps").install("web", Chart.repository("bitnami/nginx"));
+ * }</pre>
+ *
+ * <p>Every operation throws {@link HelmException} if it fails.
  */
 public interface Repositories {
 
-  default AddRepositoryReport add(Consumer<AddRepository.Builder> spec) {
-    var request = AddRepository.builder();
-    spec.accept(request);
-    return add(request.build());
+  /** Saves a repository under a name and downloads its index. */
+  default void add(String name, String url) {
+    add(name, url, options -> {});
   }
 
-  AddRepositoryReport add(AddRepository request);
+  /** Saves a repository under a name and downloads its index. */
+  void add(String name, String url, Consumer<? super AddRepositoryOptions> options);
 
-  default ListResult<RepositoryUpdateEntry> update(Consumer<UpdateRepositories.Builder> spec) {
-    var request = UpdateRepositories.builder();
-    spec.accept(request);
-    return update(request.build());
-  }
+  /** Returns the repositories. */
+  List<Repository> list();
 
-  ListResult<RepositoryUpdateEntry> update(UpdateRepositories request);
+  /**
+   * Downloads the current index of repositories.
+   *
+   * @param names the repositories to update, or nothing for all of them
+   * @return the outcome for each repository. A failed download is a result, not an exception.
+   */
+  List<RepositoryUpdate> update(String... names);
 
-  /** Lists the configured chart repositories. */
-  ListResult<RepositorySummary> list();
-
-  default ListResult<String> remove(Consumer<RemoveRepository.Builder> spec) {
-    var request = RemoveRepository.builder();
-    spec.accept(request);
-    return remove(request.build());
-  }
-
-  ListResult<String> remove(RemoveRepository request);
+  /**
+   * Forgets repositories.
+   *
+   * @param names at least one repository. If one of them does not exist, nothing changes.
+   */
+  void remove(String... names);
 }
