@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"helm.sh/helm/v4/pkg/downloader"
-	"helm.sh/helm/v4/pkg/getter"
 )
 
 // DependencyOptions tells how to download the dependencies of a chart.
@@ -41,7 +40,7 @@ func (e *Env) dependencyManager(directory string, options DependencyOptions) *do
 		Out:              printer{e.Log},
 		ChartPath:        directory,
 		SkipUpdate:       options.SkipRefresh,
-		Getters:          getter.All(e.Settings),
+		Getters:          e.Getters(),
 		RegistryClient:   e.Config.RegistryClient,
 		RepositoryConfig: e.Settings.RepositoryConfig,
 		RepositoryCache:  e.Settings.RepositoryCache,

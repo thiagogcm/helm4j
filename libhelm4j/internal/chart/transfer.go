@@ -29,49 +29,51 @@ type PullRequest struct {
 // Pull downloads a chart into a directory, which it creates if necessary. It
 // returns the path of the archive or, with the option Unpack, of the chart directory.
 func Pull(_ context.Context, env *helm.Env, request PullRequest) (string, error) {
-	if err := env.ConnectChartRegistry(request.Chart); err != nil {
-		return "", err
-	}
 	if err := os.MkdirAll(request.Directory, 0o755); err != nil {
 		return "", err
 	}
-	// Helm does not tell the name of the file that it saves, so the file goes to
-	// a directory of its own first.
+	// A chart that fails its verification must not reach the directory.
 	staging, err := os.MkdirTemp(request.Directory, ".pull-")
 	if err != nil {
 		return "", err
 	}
 	defer os.RemoveAll(staging)
 
-	client := action.NewPull(action.WithConfig(env.Config))
-	client.Settings = env.Settings
-	request.Chart.ApplyTo(&client.ChartPathOptions)
-	client.DestDir = staging
-	if _, err := client.Run(request.Chart.Reference); err != nil {
-		return "", err
-	}
-	// The entries are in the order of their names, so the archive comes before its
-	// provenance file.
-	entries, err := os.ReadDir(staging)
+	pulled, err := env.DownloadChart(request.Chart, staging)
 	if err != nil {
 		return "", err
 	}
 	if request.Options.Unpack {
-		unpacked := filepath.Join(staging, "unpacked")
-		if err := chartutil.ExpandFile(unpacked, filepath.Join(staging, entries[0].Name())); err != nil {
+		staging = filepath.Join(staging, "unpacked")
+		if _, err := unpack(pulled, staging); err != nil {
 			return "", err
 		}
-		staging = unpacked
-		if entries, err = os.ReadDir(staging); err != nil {
-			return "", err
-		}
+	}
+	entries, err := os.ReadDir(staging)
+	if err != nil {
+		return "", err
 	}
 	for _, entry := range entries {
 		if err := os.Rename(filepath.Join(staging, entry.Name()), filepath.Join(request.Directory, entry.Name())); err != nil {
 			return "", err
 		}
 	}
+	// The entries are in the order of their names, so the archive comes before its
+	// provenance file.
 	return filepath.Join(request.Directory, entries[0].Name()), nil
+}
+
+// unpack extracts the archive of a chart into directory, which has to be empty or
+// missing, and returns the directory of the chart.
+func unpack(archive, directory string) (string, error) {
+	if err := chartutil.ExpandFile(directory, archive); err != nil {
+		return "", err
+	}
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(directory, entries[0].Name()), nil
 }
 
 // PushOptions holds the options of [Push].

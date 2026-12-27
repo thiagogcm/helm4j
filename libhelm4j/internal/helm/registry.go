@@ -87,13 +87,11 @@ func (e *Env) buildRegistryClient(opts RegistryOptions) (*registry.Client, error
 		clientOpts = append(clientOpts, registry.ClientOptPlainHTTP())
 	}
 
-	if opts.TLS != (TLS{PlainHTTP: opts.TLS.PlainHTTP}) {
-		transport, err := opts.TLS.transport(e.Settings.Debug)
-		if err != nil {
-			return nil, err
-		}
-		clientOpts = append(clientOpts, registry.ClientOptHTTPClient(&http.Client{Transport: transport}))
+	transport, err := opts.TLS.transport(e.Settings.Debug)
+	if err != nil {
+		return nil, err
 	}
+	clientOpts = append(clientOpts, registry.ClientOptHTTPClient(&http.Client{Transport: transport}))
 
 	return registry.NewClient(clientOpts...)
 }

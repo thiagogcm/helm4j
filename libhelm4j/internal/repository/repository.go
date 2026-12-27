@@ -107,7 +107,7 @@ func checkConflict(file *repo.File, entry *repo.Entry, overwrite bool) error {
 // selects the default of Helm.
 func downloadIndex(env *helm.Env, entry *repo.Entry, timeout time.Duration) error {
 	timeout = cmp.Or(timeout, getter.DefaultHTTPTimeout*time.Second)
-	repository, err := repo.NewChartRepository(entry, getter.All(env.Settings, getter.WithTimeout(timeout)))
+	repository, err := repo.NewChartRepository(entry, env.Getters(getter.WithTimeout(timeout)))
 	if err != nil {
 		return err
 	}

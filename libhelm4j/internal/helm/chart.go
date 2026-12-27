@@ -4,13 +4,11 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"path"
-	"strings"
+	"log/slog"
 
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart"
 	"helm.sh/helm/v4/pkg/chart/loader"
-	"helm.sh/helm/v4/pkg/registry"
 )
 
 // AnyVersion is the version constraint that matches every version, including
@@ -19,8 +17,8 @@ const AnyVersion = ">0.0.0-0"
 
 // Chart names a chart and tells how to fetch it.
 type Chart struct {
-	// Reference is a path, an oci:// reference, or the name of a chart in a
-	// repository.
+	// Reference is an absolute path, an oci:// reference, the URL of an archive, or
+	// the name of a chart in a repository.
 	Reference string       `json:"reference"`
 	Options   ChartOptions `json:"options"`
 }
@@ -42,52 +40,10 @@ type ChartOptions struct {
 	Keyring            string `json:"keyring"`
 }
 
-// ApplyTo copies the options for resolving the chart into options.
-// IncludePreReleases becomes a version constraint, because Helm's actions ignore
-// their own Devel field and leave that translation to the caller.
-func (c Chart) ApplyTo(options *action.ChartPathOptions) {
-	options.Version = c.versionConstraint()
-	options.RepoURL = c.Options.RepositoryURL
-	options.Username = c.Options.Credentials.Username
-	options.Password = c.Options.Credentials.Password
-	options.PassCredentialsAll = c.Options.PassCredentialsToAllHosts
-	options.CertFile = c.Options.TLS.CertificateFile
-	options.KeyFile = c.Options.TLS.KeyFile
-	options.CaFile = c.Options.TLS.CertificateAuthorityFile
-	options.InsecureSkipTLSVerify = c.Options.TLS.InsecureSkipTLSVerification
-	options.PlainHTTP = c.Options.TLS.PlainHTTP
-	options.Verify = c.Options.Verify
-	options.Keyring = c.Options.Keyring
-	if c.Options.Verify {
-		options.Keyring = VerificationKeyring(c.Options.Keyring)
-	}
-}
-
-// versionConstraint returns the version to request. IncludePreReleases applies
-// only when neither the options nor the reference select one: Helm rejects a
-// constraint that differs from the tag of an OCI reference.
-func (c Chart) versionConstraint() string {
-	if c.Options.Version == "" && c.Options.IncludePreReleases && !c.pinsVersion() {
-		return AnyVersion
-	}
-	return c.Options.Version
-}
-
-// pinsVersion reports whether the chart is an OCI reference with a tag or digest.
-func (c Chart) pinsVersion() bool {
-	return registry.IsOCI(c.Reference) && strings.ContainsAny(path.Base(c.Reference), ":@")
-}
-
 // LocateChart downloads a chart, unless it is on disk, and loads it. It returns
 // its path too.
 func (e *Env) LocateChart(c Chart) (string, chart.Charter, error) {
-	if err := e.ConnectChartRegistry(c); err != nil {
-		return "", nil, err
-	}
-	// Each of Helm's actions that use charts can locate them.
-	locator := action.NewInstall(e.Config)
-	c.ApplyTo(&locator.ChartPathOptions)
-	path, err := locator.LocateChart(c.Reference, e.Settings)
+	path, err := e.fetchChart(c)
 	if err != nil {
 		return "", nil, fmt.Errorf("locate chart: %w", err)
 	}
@@ -115,6 +71,9 @@ func (e *Env) loadCompleteChart(c Chart, update bool) (chart.Charter, error) {
 	accessor, err := chart.NewAccessor(loaded)
 	if err != nil {
 		return nil, fmt.Errorf("read chart metadata: %w", err)
+	}
+	if accessor.Deprecated() {
+		e.Log.Warn("this chart is deprecated", slog.String("chart", c.Reference))
 	}
 	missing := action.CheckDependencies(loaded, accessor.MetaDependencies())
 	if missing == nil {
