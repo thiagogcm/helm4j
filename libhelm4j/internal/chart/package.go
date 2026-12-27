@@ -34,7 +34,7 @@ func Package(_ context.Context, env *helm.Env, request PackageRequest) (string, 
 	// Helm's action ignores its own DependencyUpdate field and leaves the update
 	// to the caller.
 	if options.UpdateDependencies {
-		if err := updateDependencies(env, request.Directory, helm.DependencyOptions{}); err != nil {
+		if err := env.UpdateDependencies(request.Directory, helm.DependencyOptions{}); err != nil {
 			return "", err
 		}
 	}

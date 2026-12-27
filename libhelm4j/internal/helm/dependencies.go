@@ -20,8 +20,7 @@ type DependencyOptions struct {
 }
 
 // UpdateDependencies downloads the latest dependencies that the chart in
-// directory allows into its charts/ directory, and writes its lock file. It uses
-// the registry client that the caller has connected.
+// directory allows into its charts/ directory, and writes its lock file.
 func (e *Env) UpdateDependencies(directory string, options DependencyOptions) error {
 	manager, err := e.dependencyManager(directory, options)
 	if err != nil {
@@ -51,12 +50,16 @@ func (e *Env) dependencyManager(directory string, options DependencyOptions) (*d
 	if err != nil {
 		return nil, err
 	}
+	registryClient, err := e.buildRegistryClient(RegistryOptions{TLS: options.TLS})
+	if err != nil {
+		return nil, fmt.Errorf("registry client: %w", err)
+	}
 	manager := &downloader.Manager{
 		Out:              printer{e.Log},
 		ChartPath:        directory,
 		SkipUpdate:       options.SkipRefresh,
 		Getters:          e.Getters(),
-		RegistryClient:   e.Config.RegistryClient,
+		RegistryClient:   registryClient,
 		RepositoryConfig: e.Settings.RepositoryConfig,
 		RepositoryCache:  e.Settings.RepositoryCache,
 		ContentCache:     e.Settings.ContentCache,

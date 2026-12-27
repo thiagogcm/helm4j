@@ -1,6 +1,10 @@
 package chart
 
 import (
+	"encoding/base64"
+	"encoding/pem"
+	"fmt"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -33,6 +37,41 @@ func TestDependenciesAreDownloaded(t *testing.T) {
 	}
 	if status := built[0].Status; status != "PRESENT" {
 		t.Errorf("status after the build = %s", status)
+	}
+}
+
+func TestDeploymentDownloadsDependenciesFromARegistry(t *testing.T) {
+	helmtest.UseFiles(t)
+	registry := &fakeRegistry{types: map[string]string{}, content: map[string][]byte{
+		"/v2/charts/library/tags/list": []byte(`{"name": "charts/library", "tags": ["1.0.0"]}`),
+	}}
+	server := httptest.NewTLSServer(registry)
+	t.Cleanup(server.Close)
+	host := server.Listener.Addr().String()
+
+	// The update of a deployment has no options for the registry, so the system has
+	// to trust it, and its credentials are the saved ones.
+	authority := filepath.Join(t.TempDir(), "ca.pem")
+	helmtest.WriteFile(t, authority, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})))
+	t.Setenv("SSL_CERT_FILE", authority)
+	helmtest.WriteFile(t, os.Getenv("HELM_REGISTRY_CONFIG"), fmt.Sprintf(`{"auths": {%q: {"auth": %q}}}`,
+		host, base64.StdEncoding.EncodeToString([]byte("robot:s3cret"))))
+
+	if _, err := Push(t.Context(), helmtest.Env(), PushRequest{
+		Archive:  archive(t, helmtest.Chart(t, "library", nil)),
+		Registry: "oci://" + host + "/charts",
+	}); err != nil {
+		t.Fatalf("push: %v", err)
+	}
+	for _, version := range []string{"1.0.0", "^1.0.0"} {
+		chart := helmtest.Chart(t, "app", map[string]string{"Chart.yaml": fmt.Sprintf(`apiVersion: v2
+name: app
+version: 1.0.0
+dependencies: [{name: library, version: %s, repository: "oci://%s/charts"}]
+`, version, host)})
+		if _, err := template(t, chart, TemplateOptions{UpdateDependencies: true}); err != nil {
+			t.Errorf("template with version %s of the dependency: %v", version, err)
+		}
 	}
 }
 
