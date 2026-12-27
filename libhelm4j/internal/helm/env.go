@@ -108,10 +108,10 @@ func (e *Env) connect(ctx context.Context, namespace string, allNamespaces bool)
 	return nil
 }
 
-// ResolveNamespace sets the namespace to the one of the cluster settings, without
-// a connection to the cluster.
-func (e *Env) ResolveNamespace() error {
-	_, err := e.selectCluster("")
+// ResolveNamespace sets the namespace like [Env.Connect], without a connection to
+// the cluster.
+func (e *Env) ResolveNamespace(namespace string) error {
+	_, err := e.selectCluster(namespace)
 	return err
 }
 

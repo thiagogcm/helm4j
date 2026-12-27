@@ -1,9 +1,11 @@
 package chart
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/thiagogcm/libhelm4j/internal/helmtest"
 )
@@ -20,6 +22,25 @@ func TestPackageUpdatesDependencies(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(chart, "charts", "library-1.0.0.tgz")); err != nil {
 		t.Errorf("expected the dependency in the chart: %v", err)
+	}
+}
+
+func TestPackageIsReproducible(t *testing.T) {
+	t.Setenv("SOURCE_DATE_EPOCH", "1700000000")
+	var archives [2][]byte
+	for i := range archives {
+		chart := helmtest.Chart(t, "app", nil)
+		modified := time.Now().Add(time.Duration(-i) * time.Hour)
+		if err := os.Chtimes(filepath.Join(chart, "Chart.yaml"), modified, modified); err != nil {
+			t.Fatal(err)
+		}
+		var err error
+		if archives[i], err = os.ReadFile(archive(t, chart)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !bytes.Equal(archives[0], archives[1]) {
+		t.Error("expected equal archives for files with different times")
 	}
 }
 

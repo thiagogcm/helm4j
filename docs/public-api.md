@@ -172,6 +172,7 @@ helm.releases("apps").install("web", Chart.oci(pushed.reference()));
 
 - **Mistakes in a chart** are a result of `lint`, not an exception. Each `LintMessage` has a severity, a path in the chart, and a text.
 - **Dependencies** have a status: `PRESENT`, `MISSING`, or `WRONG_VERSION`. `updateDependencies` takes the latest versions that the chart allows and writes them to its lock file. `buildDependencies` takes the versions from that lock file.
+- **Archives** from `packageChart` keep the times of the files. For archives that do not depend on them, set the environment variable [`SOURCE_DATE_EPOCH`](https://reproducible-builds.org/docs/source-date-epoch/).
 - **Searches** in repositories use the index files that the latest [update](#repositories) downloaded, and return the latest stable version of each chart unless an option says otherwise.
 
 ## Repositories

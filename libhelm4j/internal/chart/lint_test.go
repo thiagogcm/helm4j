@@ -19,6 +19,11 @@ func TestLint(t *testing.T) {
 		"templates/NOTES.txt":      "Installed.\n",
 		"charts/broken/Chart.yaml": unnamed,
 	})
+	archived := archive(t, helmtest.Chart(t, "app", map[string]string{
+		"Chart.yaml":                named + "dependencies: [{name: library, version: 1.0.0}]\n",
+		"templates/NOTES.txt":       "Installed.\n",
+		"charts/library/Chart.yaml": "apiVersion: v2\nname: library\nversion: 1.0.0\n",
+	}))
 	tests := map[string]struct {
 		path     string
 		options  LintOptions
@@ -30,6 +35,7 @@ func TestLint(t *testing.T) {
 		"warning":            {noTemplates, LintOptions{}, true, "WARNING", "templates"},
 		"warning for strict": {noTemplates, LintOptions{Strict: true}, false, "WARNING", "templates"},
 		"subchart":           {parent, LintOptions{WithSubcharts: true}, false, "ERROR", "charts/broken/Chart.yaml"},
+		"archive":            {archived, LintOptions{WithSubcharts: true}, true, "WARNING", "charts/library/templates"},
 		"not a chart":        {filepath.Join(t.TempDir(), "missing"), LintOptions{}, false, "ERROR", ""},
 	}
 	for name, tc := range tests {

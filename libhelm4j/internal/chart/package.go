@@ -38,7 +38,12 @@ func Package(_ context.Context, env *helm.Env, request PackageRequest) (string, 
 			return "", err
 		}
 	}
+	modified, err := helm.SourceDateEpoch()
+	if err != nil {
+		return "", err
+	}
 	client := action.NewPackage()
+	client.SourceDateEpoch = modified
 	client.Version = options.Version
 	client.AppVersion = options.AppVersion
 	// Helm resolves "." to an absolute path, but not an empty destination.

@@ -2,9 +2,9 @@ package chart
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -45,16 +45,25 @@ type LintMessage struct {
 
 // Lint checks a chart for mistakes. They are a result, not an error.
 func Lint(_ context.Context, env *helm.Env, request LintRequest) (*LintReport, error) {
-	if err := env.ResolveNamespace(); err != nil {
+	if err := env.ResolveNamespace(""); err != nil {
 		return nil, err
 	}
 	values, err := request.Options.Values.Merge()
 	if err != nil {
 		return nil, err
 	}
-	charts := []string{""}
+	directory, charts := request.Path, []string{""}
 	if request.Options.WithSubcharts {
-		subcharts, err := findSubcharts(request.Path)
+		temporary, err := os.MkdirTemp("", "helm4j-lint-")
+		if err != nil {
+			return nil, err
+		}
+		defer os.RemoveAll(temporary)
+		// Helm reports an archive that cannot be unpacked.
+		if unpacked, err := unpack(request.Path, temporary); err == nil {
+			directory = unpacked
+		}
+		subcharts, err := findSubcharts(directory)
 		if err != nil {
 			return nil, fmt.Errorf("find subcharts: %w", err)
 		}
@@ -66,7 +75,7 @@ func Lint(_ context.Context, env *helm.Env, request LintRequest) (*LintReport, e
 	client.Namespace = env.Namespace
 	report := &LintReport{Passed: true}
 	for _, chart := range charts {
-		result := client.Run([]string{filepath.Join(request.Path, chart)}, values)
+		result := client.Run([]string{filepath.Join(directory, chart)}, values)
 		report.Passed = report.Passed && len(result.Errors) == 0
 		for _, message := range result.Messages {
 			path := message.Path
@@ -90,11 +99,12 @@ func Lint(_ context.Context, env *helm.Env, request LintRequest) (*LintReport, e
 // findSubcharts returns the charts below the charts/ directory of a chart, both
 // unpacked and archived, relative to the chart.
 func findSubcharts(chart string) ([]string, error) {
+	root := filepath.Join(chart, "charts")
+	if _, err := os.Stat(root); err != nil {
+		return nil, nil
+	}
 	var subcharts []string
-	err := filepath.WalkDir(filepath.Join(chart, "charts"), func(path string, entry fs.DirEntry, err error) error {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
