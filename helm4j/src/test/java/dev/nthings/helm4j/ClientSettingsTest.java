@@ -5,6 +5,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -116,10 +117,29 @@ class ClientSettingsTest {
         assertThrows(
             HelmException.class,
             () -> helm.registries().login(host(), CREDENTIALS, TlsOptions::plainHttp));
+    var anonymous =
+        assertThrows(
+            HelmException.class,
+            () ->
+                helm.charts()
+                    .inspect(
+                        Chart.oci(
+                            "oci://" + host() + "/demo:1.0.0", o -> o.tls(TlsOptions::plainHttp))));
 
     assertEquals(Reason.ACCESS_DENIED, repository.reason());
     assertEquals(Reason.ACCESS_DENIED, registry.reason());
+    assertEquals(Reason.ACCESS_DENIED, anonymous.reason());
     assertEquals(List.of(), helm.repositories().list());
+  }
+
+  @Test
+  void acceptsATimeoutWithoutAnEnd() {
+    respond("/index.yaml", "{apiVersion: v1, entries: {}}");
+    var repositories = clientIn("first").repositories();
+
+    repositories.add("mine", url(), o -> o.timeout(ChronoUnit.FOREVER.getDuration()));
+
+    assertEquals(List.of(new Repository("mine", url())), repositories.list());
   }
 
   @Test
@@ -160,6 +180,9 @@ class ClientSettingsTest {
         path,
         exchange -> {
           try (exchange) {
+            if (status == 401) {
+              exchange.getResponseHeaders().add("WWW-Authenticate", "Basic realm=\"test\"");
+            }
             exchange.sendResponseHeaders(status, body.length());
             exchange.getResponseBody().write(body.getBytes());
           }

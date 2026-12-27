@@ -53,14 +53,14 @@ func Upgrade(ctx context.Context, env *helm.Env, request UpgradeRequest) (*Relea
 	// The Install field of Helm's action is only informational. Its caller has to
 	// install the chart, like the Helm CLI does in pkg/cmd/upgrade.go.
 	if request.Options.InstallIfMissing {
-		revisions, err := history(env, request.Name)
-		if err != nil && !errors.Is(err, driver.ErrReleaseNotFound) {
+		latest, err := current(env, request.Name)
+		missing := errors.Is(err, driver.ErrReleaseNotFound)
+		if err != nil && !missing {
 			return nil, err
 		}
-		uninstalled := len(revisions) > 0 && orZero(revisions[len(revisions)-1].Info).Status == common.StatusUninstalled
-		if len(revisions) == 0 || uninstalled {
+		if missing || latest.Status == constant(common.StatusUninstalled) {
 			// Helm reuses the name of an uninstalled release only for a replacement.
-			return install(env, request.Name, loaded, InstallOptions{request.Options.DeployOptions, uninstalled})
+			return install(env, request.Name, loaded, InstallOptions{request.Options.DeployOptions, !missing})
 		}
 	}
 	return upgrade(env, request.Name, loaded, request.Options)

@@ -2,6 +2,7 @@ package dev.nthings.helm4j.cluster;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -54,10 +55,24 @@ class FailureTest {
   }
 
   @Test
-  void reportsAMissingRelease() {
-    var error = assertThrows(HelmException.class, () -> helm.releases().get("demo"));
+  void reportsAMissingReleaseOrRevision() {
+    var release = assertThrows(HelmException.class, () -> helm.releases().get("demo"));
+    install(o -> {});
+    var revision =
+        assertThrows(
+            HelmException.class, () -> helm.releases().rollback("demo", o -> o.revision(9)));
 
-    assertEquals(Reason.RELEASE_NOT_FOUND, error.reason());
+    assertEquals(Reason.RELEASE_NOT_FOUND, release.reason());
+    assertEquals(Reason.RELEASE_NOT_FOUND, revision.reason());
+  }
+
+  @Test
+  void hasNoReleaseAfterAnInstallInAMissingNamespace() {
+    var missing = helm.releases(namespace.name() + "-missing");
+
+    var error = assertThrows(HelmException.class, () -> missing.install("demo", chart.reference()));
+
+    assertEquals(Optional.empty(), error.release());
   }
 
   @Test

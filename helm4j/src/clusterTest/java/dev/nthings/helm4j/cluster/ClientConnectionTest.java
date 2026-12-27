@@ -70,9 +70,13 @@ class ClientConnectionTest {
                 namespace.server(), token, namespace.certificateAuthority()));
     helm.releases(namespace.name()).install("demo", chart.reference());
 
-    var error =
-        assertThrows(HelmException.class, () -> helm.releases(otherNamespace.name()).list());
+    var forbidden = helm.releases(otherNamespace.name());
+    var error = assertThrows(HelmException.class, forbidden::list);
+    var uninstall =
+        assertThrows(
+            HelmException.class, () -> forbidden.uninstall("demo", o -> o.ignoreNotFound()));
     assertEquals(Reason.ACCESS_DENIED, error.reason());
+    assertEquals(Reason.ACCESS_DENIED, uninstall.reason());
     assertTrue(error.getMessage().contains("system:serviceaccount:" + account), error::getMessage);
     assertEquals("default", namespace.kubectl("get", "configmap", "demo", "-o", MESSAGE));
   }

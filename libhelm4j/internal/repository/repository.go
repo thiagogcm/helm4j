@@ -51,7 +51,7 @@ type AddRequest struct {
 }
 
 // Add downloads the index of a repository and saves its settings.
-func Add(_ context.Context, env *helm.Env, request AddRequest) error {
+func Add(ctx context.Context, env *helm.Env, request AddRequest) error {
 	if strings.Contains(request.Name, "/") {
 		return fmt.Errorf("repository name %q must not contain '/', which separates it from the chart name in a chart reference", request.Name)
 	}
@@ -83,7 +83,7 @@ func Add(_ context.Context, env *helm.Env, request AddRequest) error {
 	if err := downloadIndex(env, entry, time.Duration(options.Timeout)); err != nil {
 		return err
 	}
-	return change(env, func(file *repo.File) error {
+	return change(ctx, env, func(file *repo.File) error {
 		// Another caller may have added the name during the download.
 		if err := checkConflict(file, entry, options.Overwrite); err != nil {
 			return err
@@ -186,8 +186,8 @@ type RemoveRequest struct {
 
 // Remove forgets repositories and deletes their cached indexes. It changes
 // nothing if one of them does not exist.
-func Remove(_ context.Context, env *helm.Env, request RemoveRequest) error {
-	if err := change(env, func(file *repo.File) error {
+func Remove(ctx context.Context, env *helm.Env, request RemoveRequest) error {
+	if err := change(ctx, env, func(file *repo.File) error {
 		for _, name := range request.Names {
 			if !file.Remove(name) {
 				return notFound(name)

@@ -20,21 +20,16 @@ const (
 )
 
 // change applies a change to the configured repositories and saves the result,
-// unless the change fails. A lock file, shared with the Helm CLI, keeps concurrent
-// changes from overwriting each other.
-func change(env *helm.Env, apply func(*repo.File) error) error {
+// unless the change fails.
+func change(ctx context.Context, env *helm.Env, apply func(*repo.File) error) error {
 	path := env.Settings.RepositoryConfig
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return fmt.Errorf("create repository config directory: %w", err)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), lockTimeout)
+	ctx, cancel := context.WithTimeout(ctx, lockTimeout)
 	defer cancel()
-	lock := flock.New(lockPath(path))
-	if _, err := lock.TryLockContext(ctx, lockRetryInterval); err != nil {
-		return fmt.Errorf("lock repository config: %w", err)
+	unlock, err := lockFile(ctx, path)
+	if err != nil {
+		return err
 	}
-	defer lock.Unlock() //nolint:errcheck
+	defer unlock()
 
 	file, err := env.Repositories()
 	if err != nil {
@@ -49,8 +44,21 @@ func change(env *helm.Env, apply func(*repo.File) error) error {
 	return nil
 }
 
-// lockPath returns the lock file that the Helm CLI uses for the repository
-// configuration at path.
+// lockFile keeps concurrent changes of the file at path from overwriting each
+// other. It waits for the lock file until ctx ends. The caller has to call unlock.
+func lockFile(ctx context.Context, path string) (unlock func(), err error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, fmt.Errorf("create the directory of a configuration file: %w", err)
+	}
+	lock := flock.New(lockPath(path))
+	if _, err := lock.TryLockContext(ctx, lockRetryInterval); err != nil {
+		return nil, fmt.Errorf("lock %s: %w", path, err)
+	}
+	return func() { _ = lock.Unlock() }, nil
+}
+
+// lockPath returns the lock file for the configuration at path. The Helm CLI uses
+// the same one for its repositories.
 func lockPath(path string) string {
 	extension := filepath.Ext(path)
 	if extension == path {

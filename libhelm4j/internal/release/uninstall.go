@@ -2,9 +2,11 @@ package release
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"helm.sh/helm/v4/pkg/action"
+	"helm.sh/helm/v4/pkg/storage/driver"
 
 	"github.com/thiagogcm/libhelm4j/internal/helm"
 )
@@ -44,11 +46,14 @@ func Uninstall(ctx context.Context, env *helm.Env, request UninstallRequest) (*S
 	client.Description = options.Description
 	client.DisableHooks = options.DisableHooks
 	client.KeepHistory = options.KeepHistory
-	client.IgnoreNotFound = options.IgnoreNotFound
 	client.DeletionPropagation = strings.ToLower(options.DeletionPropagation)
 
 	response, err := client.Run(request.Name)
-	if err != nil || response == nil {
+	// Helm's own IgnoreNotFound field also hides a storage that cannot be read.
+	if options.IgnoreNotFound && errors.Is(err, driver.ErrReleaseNotFound) {
+		return nil, nil
+	}
+	if err != nil {
 		return nil, err
 	}
 	rel, err := v1(response.Release)

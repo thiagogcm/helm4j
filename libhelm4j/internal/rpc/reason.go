@@ -8,6 +8,7 @@ import (
 
 	"helm.sh/helm/v4/pkg/storage/driver"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"oras.land/oras-go/v2/registry/remote/auth"
 	"oras.land/oras-go/v2/registry/remote/errcode"
 )
 
@@ -32,6 +33,7 @@ var messages = map[string]Reason{
 	"cannot reuse a name that is still in use":                    ReleaseExists,
 	"another operation (install/upgrade/rollback) is in progress": OperationInProgress,
 	"kubernetes cluster unreachable":                              ClusterUnreachable,
+	"release has no ":                                             ReleaseNotFound, // A rollback to a missing revision.
 	" : 401 Unauthorized":                                         AccessDenied,
 	" : 403 Forbidden":                                            AccessDenied,
 }
@@ -41,7 +43,7 @@ func reasonOf(ctx context.Context, err error) Reason {
 	switch {
 	case ctx.Err() != nil:
 		return Cancelled
-	case apierrors.IsForbidden(err), apierrors.IsUnauthorized(err):
+	case apierrors.IsForbidden(err), apierrors.IsUnauthorized(err), errors.Is(err, auth.ErrBasicCredentialNotFound):
 		return AccessDenied
 	case errors.Is(err, driver.ErrReleaseNotFound), errors.Is(err, driver.ErrNoDeployedReleases):
 		return ReleaseNotFound

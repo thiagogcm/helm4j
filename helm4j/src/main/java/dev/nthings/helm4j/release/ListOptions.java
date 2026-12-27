@@ -55,7 +55,7 @@ public final class ListOptions {
     return this;
   }
 
-  /** Sorts the latest change first. By default, the result is in the order of the names. */
+  /** Sorts the oldest change first. By default, the result is in the order of the names. */
   public ListOptions sortByDate() {
     sortByDate = true;
     return this;

@@ -81,6 +81,19 @@ func TestInstallMergesValuesInOrder(t *testing.T) {
 	}
 }
 
+func TestFailureBeforeAChangeLeavesNoRelease(t *testing.T) {
+	helmtest.UseCluster(t, "default")
+	broken := helm.Chart{Reference: helmtest.Chart(t, "app", map[string]string{"templates/a.yaml": `{{ fail "no" }}`})}
+
+	rel, err := release.Install(t.Context(), helmtest.Env(), release.InstallRequest{
+		Target: release.Target{Name: "demo"},
+		Chart:  broken,
+	})
+	if err == nil || rel != nil {
+		t.Errorf("install = %v, %v, want only an error", rel, err)
+	}
+}
+
 func TestUninstallReturnsNothingForMissingRelease(t *testing.T) {
 	helmtest.UseCluster(t, "default")
 
