@@ -23,7 +23,7 @@ func TestUpgradeInstallsMissingReleaseInNamespace(t *testing.T) {
 			helmtest.UseCluster(t, "team-a")
 
 			rel, err := release.Upgrade(t.Context(), helmtest.Env(), release.UpgradeRequest{
-				Target:  release.Target{Namespace: tc.namespace, Name: "demo"},
+				Namespace: tc.namespace, Name: "demo",
 				Chart:   helm.Chart{Reference: helmtest.Chart(t, "app", nil)},
 				Options: release.UpgradeOptions{InstallIfMissing: true},
 			})
@@ -45,7 +45,7 @@ func TestUpgradeReplacesUninstalledRelease(t *testing.T) {
 	)
 
 	rel, err := release.Upgrade(t.Context(), helmtest.Env(), release.UpgradeRequest{
-		Target:  release.Target{Name: "demo"},
+		Name:    "demo",
 		Chart:   helm.Chart{Reference: helmtest.Chart(t, "app", nil)},
 		Options: release.UpgradeOptions{InstallIfMissing: true},
 	})
@@ -63,7 +63,7 @@ func TestInstallMergesValuesInOrder(t *testing.T) {
 	helmtest.WriteFile(t, file, "image: {name: web, tag: v1}\nreplicas: 1\n")
 
 	rel, err := release.Install(t.Context(), helmtest.Env(), release.InstallRequest{
-		Target: release.Target{Name: "demo"},
+		Name: "demo",
 		Chart: helm.Chart{Reference: helmtest.Chart(t, "app", map[string]string{
 			"templates/NOTES.txt": "{{ .Values.image.name }}:{{ .Values.image.tag }} x{{ .Values.replicas }}",
 		})},
@@ -86,8 +86,8 @@ func TestFailureBeforeAChangeLeavesNoRelease(t *testing.T) {
 	broken := helm.Chart{Reference: helmtest.Chart(t, "app", map[string]string{"templates/a.yaml": `{{ fail "no" }}`})}
 
 	rel, err := release.Install(t.Context(), helmtest.Env(), release.InstallRequest{
-		Target: release.Target{Name: "demo"},
-		Chart:  broken,
+		Name:  "demo",
+		Chart: broken,
 	})
 	if err == nil || rel != nil {
 		t.Errorf("install = %v, %v, want only an error", rel, err)
@@ -98,7 +98,7 @@ func TestUninstallReturnsNothingForMissingRelease(t *testing.T) {
 	helmtest.UseCluster(t, "default")
 
 	summary, err := release.Uninstall(t.Context(), helmtest.Env(), release.UninstallRequest{
-		Target:  release.Target{Name: "missing"},
+		Name:    "missing",
 		Options: release.UninstallOptions{IgnoreNotFound: true},
 	})
 	if err != nil {

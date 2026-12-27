@@ -22,7 +22,7 @@ func TestValuesOfRelease(t *testing.T) {
 	rel.Chart.Values = map[string]any{"color": "red", "size": "small"}
 	rel.Config = map[string]any{"color": "blue"}
 	helmtest.Store(t, "default", rel)
-	request := release.GetRequest{Target: release.Target{Name: "demo"}}
+	request := release.GetRequest{Name: "demo"}
 
 	stored, err := release.Get(t.Context(), helmtest.Env(), request)
 	if err != nil {
@@ -57,7 +57,7 @@ func TestHistoryReturnsLatestRevisionsInOrder(t *testing.T) {
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
 			revisions, err := release.History(t.Context(), helmtest.Env(), release.HistoryRequest{
-				Target:  release.Target{Name: "demo"},
+				Name:    "demo",
 				Options: release.HistoryOptions{Max: tc.maximum},
 			})
 			if err != nil {
