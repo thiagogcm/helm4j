@@ -86,7 +86,7 @@ func upgrade(env *helm.Env, name string, loaded chart.Charter, options UpgradeOp
 	client.SkipCRDs = options.SkipCRDs
 	client.DisableHooks = options.DisableHooks
 	client.DisableOpenAPIValidation = options.DisableOpenAPIValidation
-	client.ForceReplace = options.ForceReplace
+	client.ForceReplace = options.ApplyStrategy == clientSideReplace
 	client.ServerSideApply = options.ApplyStrategy.serverSideApply()
 	client.ForceConflicts = options.ApplyStrategy == serverSideForceConflicts
 	client.SubNotes = options.SubchartNotes

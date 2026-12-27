@@ -17,7 +17,6 @@ public final class RollbackOptions {
   private @Nullable Duration timeout;
   private @Nullable String description;
   private boolean disableHooks;
-  private boolean forceReplace;
   private @Nullable ApplyStrategy applyStrategy;
   private boolean cleanupOnFailure;
   private int maxHistory;
@@ -60,12 +59,6 @@ public final class RollbackOptions {
 
   public RollbackOptions disableHooks() {
     disableHooks = true;
-    return this;
-  }
-
-  /** Replaces resources instead of merging the changes. It needs client-side apply. */
-  public RollbackOptions forceReplace() {
-    forceReplace = true;
     return this;
   }
 

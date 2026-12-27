@@ -7,5 +7,7 @@ public enum ApplyStrategy {
   /** Like {@link #SERVER_SIDE}, but takes over the fields that others manage. */
   SERVER_SIDE_FORCE_CONFLICTS,
   /** Helm computes the changes itself, like Helm 3. */
-  CLIENT_SIDE
+  CLIENT_SIDE,
+  /** Like {@link #CLIENT_SIDE}, but replaces existing resources instead of merging the changes. */
+  CLIENT_SIDE_REPLACE
 }
